@@ -56,23 +56,46 @@
 		#cooling-cells = <2>;
 		pwm-names = "fan", "tach";
 		pwms = <&pwm0 0 1000000>, /* pwm0 ch0: fan */
-		       <&pwm1 0 1000000>; /* pwm1 ch0: tach (PWM4) */
-		cooling-levels = <1 100 170 255>;
+		       <&pwm0 0 1000000>; /* pwm0 ch0 FREQ block: tach (FANTACH0) */
+		/* 20/30/40/50/70/100% -> cooling state 0..5 */
+		cooling-levels = <51 77 102 128 179 255>;
 		pulses-per-revolution = <2>;
+		fan-fault-duty = <153>;		/* 60% on tach/temp fault */
+		tach-fault-count = <3>;
+		fan-monitor-interval-ms = <1000>;
+		thermal-zone-name = "soc_thermal_0";
 	};
 
 	thermal-zones {
 		soc_thermal_0 {
 			trips {
 				soc_thermal_trip_0: soc_thermal_trip_0 {
-					temperature = <85000>; /* millicelsius */
-					hysteresis = <10000>; /* millicelsius */
+					temperature = <41000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
 					type = "passive";
 				};
 
 				soc_thermal_trip_1: soc_thermal_trip_1 {
-					temperature = <95000>; /* millicelsius */
-					hysteresis = <20000>; /* millicelsius */
+					temperature = <52000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
+					type = "passive";
+				};
+
+				soc_thermal_trip_2: soc_thermal_trip_2 {
+					temperature = <63000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
+					type = "passive";
+				};
+
+				soc_thermal_trip_3: soc_thermal_trip_3 {
+					temperature = <73000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
+					type = "passive";
+				};
+
+				soc_thermal_trip_4: soc_thermal_trip_4 {
+					temperature = <85000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
 					type = "passive";
 				};
 
@@ -94,8 +117,18 @@
 				};
 
 				map2 {
-					trip = <&soc_thermal_crtical_0>;
+					trip = <&soc_thermal_trip_2>;
 					cooling-device = <&fan0 3 3>;
+				};
+
+				map3 {
+					trip = <&soc_thermal_trip_3>;
+					cooling-device = <&fan0 4 4>;
+				};
+
+				map4 {
+					trip = <&soc_thermal_trip_4>;
+					cooling-device = <&fan0 5 5>;
 				};
 			};
 		};
@@ -125,7 +158,7 @@
 
 &pwm1 {
 	pinctrl-names = "default";
-	pinctrl-0 = <&pwm4_default>;
+	pinctrl-0 = <&fantach0_default>;
 };
 
 &cv84x2_dvfs {
