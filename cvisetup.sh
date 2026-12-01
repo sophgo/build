@@ -634,6 +634,7 @@ function cvi_setup_env()
     FLASH_PARTITION_XML="$BUILD_PATH"/boards/default/partition/partition_none.xml
   else
     FLASH_PARTITION_XML="$BUILD_PATH"/boards/"${CHIP_ARCH,,}"/"$PROJECT_FULLNAME"/partition/partition_"$STORAGE_TYPE".xml
+    select_spinor_partition_xml || return 1
     if ! [ -e "$FLASH_PARTITION_XML" ]; then
       print_error "${FLASH_PARTITION_XML} does not exist!!"
       return 1

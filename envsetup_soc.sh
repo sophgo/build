@@ -1517,7 +1517,7 @@ function build_package()
     find "${BSP_DEBS}" -maxdepth 1 -type f -exec cp -f {} "${PACKAGE_OUTPUT_DIR}/bsp-debs" \;
     find "${SDK_DEBS}" -maxdepth 1 -type f -exec cp -f {} "${PACKAGE_OUTPUT_DIR}/bsp-debs" \;
     find "${MOD_DEBS}" -maxdepth 1 -type f -exec cp -f {} "${PACKAGE_OUTPUT_DIR}/bsp-debs" \;
-    update_files_if_newer "sophon-media-soc-sophon-{ffmpeg,opencv,gstreamer,sample}-dev_*_arm64.deb" "${TOP_DIR}/sophon_media/buildit" "${PACKAGE_OUTPUT_DIR}/bsp-debs"
+    update_files_if_newer "sophon-media-soc-sophon-{ffmpeg,opencv,gstreamer,sample,qt}-dev_*_arm64.deb" "${TOP_DIR}/sophon_media/buildit" "${PACKAGE_OUTPUT_DIR}/bsp-debs"
 
     _cleanup_stale_mounts "${OUTPUT_DIR}/package_edge" "${PACKAGE_OUTPUT_DIR}"
     pushd $PACKAGE_OUTPUT_DIR
@@ -2046,6 +2046,7 @@ function cvi_setup_env()
     FLASH_PARTITION_XML="$BUILD_PATH"/boards/default/partition/partition_none.xml
   else
     FLASH_PARTITION_XML="$BUILD_PATH"/boards/"${CHIP_ARCH,,}"/"$PROJECT_FULLNAME"/partition/partition_"$STORAGE_TYPE".xml
+    select_spinor_partition_xml || return 1
     if ! [ -e "$FLASH_PARTITION_XML" ]; then
       print_error "${FLASH_PARTITION_XML} does not exist!!"
       return 1

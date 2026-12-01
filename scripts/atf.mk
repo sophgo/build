@@ -50,7 +50,13 @@ ATF_FIP_PATH := ${ATF_BUILD_OUT}/fip.bin
 CVI_FIPTOOL_ATF := ${ATF_PATH}/tools/cvitek/fiptool.py
 CVI_CHIP_CONF_ATF := ${ATF_PATH}/tools/cvitek/chip_conf.bin
 CVI_DDR_PARAM_ATF := ${ATF_PATH}/tools/cvitek/ddr_param.bin
+ifeq ($(ATF_PLAT),cv84x6)
+CVI_BLMCU_ATF := ${ATF_PATH}/tools/cvitek/84x6_mcu_fw.bin
+else
 CVI_BLMCU_ATF := ${ATF_PATH}/tools/cvitek/cv186x_mcu_fw.bin
+endif
+
+CVI_NOR_INFO_ATF := $(shell printf '%72s' | tr ' ' 'F')
 ATF_CVITEK_STANDALONE ?= 1
 ATF_RESET_TO_BL2 ?= 0
 RESET_TO_BL2_MAKE_OPT :=
@@ -250,6 +256,7 @@ endif
 	blmcu_runaddr=$$(echo "$$runaddrs" | awk '{print $$3}'); \
 	echo "FIP runaddrs from $$plat_mmap_h: MONITOR=$$monitor_runaddr BL32=$$bl32_runaddr BLMCU=$$blmcu_runaddr"; \
 	python3 "${CVI_FIPTOOL_ATF}" genfip \
+		--NOR_INFO "${CVI_NOR_INFO_ATF}" \
 		--CHIP_CONF "${CVI_CHIP_CONF_ATF}" \
 		--BL2 "$$BL2_FOR_FIP" \
 		--DDR_PARAM "${CVI_DDR_PARAM_ATF}" \

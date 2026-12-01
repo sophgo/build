@@ -270,7 +270,7 @@ pack_edge_rootfs() {
                 update_files_if_newer "tdlsdk_*.deb" "${TOP_DIR}/tdl_sdk/install/${CHIP_ARCH}" "${SDK_DEBS}" || true
                 ;;
             edge)
-                update_files_if_newer "sophon-media-soc-sophon-{ffmpeg,opencv,gstreamer,sample}_*_arm64.deb" "${TOP_DIR}/sophon_media/buildit" "${SDK_DEBS}" || true
+                update_files_if_newer "sophon-media-soc-sophon-{ffmpeg,opencv,gstreamer,sample,weston,qt}_*_arm64.deb" "${TOP_DIR}/sophon_media/buildit" "${SDK_DEBS}" || true
                 update_files_if_newer "sophon-soc-libisp*arm64.deb" "${TOP_DIR}/middleware/v2/modules/isp/cv186x/v4l2_adapter" "${SDK_DEBS}" || true
                 ;;
             *) echo "error, SIDE_TYPE should be 'device' or 'edge'." >&2;;
@@ -288,6 +288,12 @@ pack_edge_rootfs() {
         find "${BSP_DEBS}" -maxdepth 1 -type f -exec cp -f {} "${EDGE_ROOTFS_DIR}/home/linaro/bsp-debs" \;
         find "${SDK_DEBS}" -maxdepth 1 -type f -exec cp -f {} "${EDGE_ROOTFS_DIR}/home/linaro/debs" \;
         find "${MOD_DEBS}" -maxdepth 1 -type f -exec cp -f {} "${EDGE_ROOTFS_DIR}/home/linaro/debs" \;
+        if ls "${SDK_DEBS}"/sophon-media-soc-sophon-qt_*.deb >/dev/null 2>&1; then
+            rm -f "${EDGE_ROOTFS_DIR}"/home/linaro/debs/qt5.15.3-base*.deb \
+                  "${EDGE_ROOTFS_DIR}"/home/linaro/bsp-debs/qt5.15.3-base*.deb \
+                  "${SDK_DEBS}"/qt5.15.3-base*.deb "${MOD_DEBS}"/qt5.15.3-base*.deb \
+                  "${BSP_DEBS}"/qt5.15.3-base*.deb
+        fi
         _keep_newest_debs "${EDGE_ROOTFS_DIR}/home/linaro/debs"
 
         shopt -s nullglob
@@ -306,6 +312,11 @@ pack_edge_rootfs() {
         done
         [ ${_n} -gt 0 ] && echo "=== ${_n} bsp debs shipped ==="
         shopt -u nullglob
+
+        if ls "${SDK_DEBS}"/sophon-media-soc-sophon-qt_*.deb >/dev/null 2>&1; then
+            _rootfs_run "${EDGE_ROOTFS_DIR}" /bin/bash -c \
+                'dpkg --purge --force-all qt5.15.3-base >/dev/null 2>&1 || true'
+        fi
 
         echo "install packages (dpkg unpack)..."
         _rootfs_run "${EDGE_ROOTFS_DIR}" /bin/bash <<'EOT'
@@ -334,6 +345,11 @@ if [ ${_failed} -ne 0 ]; then
     echo "ERROR: one or more debs failed to unpack" >&2
     exit 1
 fi
+for deb_dir in /debs /home/linaro/debs; do
+    [ -d "${deb_dir}" ] || continue
+    find "${deb_dir}" -maxdepth 1 -type f -name '*.deb' -delete
+    rmdir "${deb_dir}" 2>/dev/null || true
+done
 EOT
 
         _fix_maintainer_scripts "${EDGE_ROOTFS_DIR}" || true
@@ -373,7 +389,7 @@ if [ ${_cfg_ret} -ne 0 ]; then
     grep -E "error|Error|cannot|unable|dpkg:|dependency|broken" /tmp/dpkg_cfg_$$.out 2>/dev/null | head -20 | sed 's/^/    /'
     dpkg -l 2>/dev/null | awk '/^[^i][^iF ]/{next} $1=="iU"||$1=="iF"||$1=="hU"||$1=="hF"{print "    "$1" "$2}' | head -30
     rm -f /tmp/dpkg_cfg_$$.out
-    rm -rf /tmp/pack-bin
+    rm -rf /debs /home/linaro/debs /tmp/pack-bin
     exit 1
 fi
 rm -f /tmp/dpkg_cfg_$$.out

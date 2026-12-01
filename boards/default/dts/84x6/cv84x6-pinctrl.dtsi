@@ -1011,5 +1011,13 @@
 				function = "led_gpio";
 			};
 		};
+
+		/* 4G/5G module power GPIOs (GPIO63/65/67/68 output-high) */
+		wwan_pwr_pins: wwan-pwr-pins {
+			mux {
+				groups = "wwan_pwr_grp";
+				function = "wwan_pwr_gpio";
+			};
+		};
 	};
 };

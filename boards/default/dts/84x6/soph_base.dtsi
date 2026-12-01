@@ -447,6 +447,31 @@
 		mclk_out = "true";
 	};
 
+	/* ES8390 headphone on IIS0 (ES8389 codec on I2C1@0x10).
+	 * Uses dedicated cv186x-es8390 machine driver (built as module).
+	 * On boards without ES8390 (X2 evb) don't insmod cv186x-es8390.ko /
+	 * snd-soc-es8389.ko -> card never probes, no i2c reprobe storm.
+	 * Shared DTS, no #if 0 needed. */
+	sound_iis0_es8390 {
+		compatible = "cvitek,cv186x-es8390";
+		cvi,model = "CV1835";
+		cvi,mode = "I2S";
+		cvi,fmt = "IBNF";
+		cvi,card_name = "iis0_es8390";
+		cvi,slot_no = <2>;
+		status = "okay";
+		dai@0 { /* IIS0 TX master -> ES8390 headphone */
+			cvi,dai_name = "i2s0-tx";
+			cvi,stream_name = "iis0es8390-playback";
+			cvi,cpu_dai_name = "29178000.i2s";    /* IIS0 DW IIS */
+			cvi,codec_dai_name = "ES8389 HiFi";
+			cvi,platform_name = "29178000.i2s";
+			cvi,codec_name = "es8389.1-0010";     /* i2c1 bus, addr 0x10 */
+			cvi,role = "master";
+			cvi,playback_only;
+		};
+	};
+
 	sound_ext2 {
 		compatible = "cvitek,cv186x-adau1372";
 		cvi,model = "CV1835";
@@ -593,6 +618,21 @@
 		#address-cells = <0x1>;
 		// resets = <&rst RST_I2C1>;
 		// reset-names = "i2c1";
+
+		/* ES8390 codec on I2C1@0x10 (ES8389 driver, built as module).
+		 * On boards without ES8390 (X2 evb) don't insmod snd-soc-es8389.ko
+		 * -> no i2c driver bound -> no probe. Shared DTS. */
+		es8389: es8389@10 {
+			compatible = "everest,es8389";
+			reg = <0x10>;
+			#sound-dai-cells = <0>;
+			clocks = <&i2s_mclk>;
+			clock-names = "mclk";
+			everest,mclk-src = <0>;
+			everest,adc-slot = <0x00>;
+			everest,dac-slot = <0x00>;
+			status = "okay";
+		};
 	};
 
 	i2c2: i2c@29020000 {
@@ -1606,5 +1646,23 @@
 			reg = <0x20>;	/* default: sm13/evb (JWH63782/MP2985B) */
 		};
 	};
+
+#ifndef __UBOOT__
+	veth:veth {
+		status = "okay";
+		compatible = "sophgo,veth";
+		reg = <0x00000000 0x05026F00 0x00000000 0x00000100>,
+			<0x00000000 0x281000FC 0x00000000 0x00000004>,
+			<0x00000000 0x281000D8 0x00000000 0x00000004>,
+			<0x00000000 0x21100000 0x00000000 0x00001000>;
+		reg-names = "shm_reg", "gp_clr", "gp_set", "cdma_cfg";
+		interrupts = <GIC_SPI 244 IRQ_TYPE_LEVEL_HIGH>;  //gp47[31]
+		interrupt-names = "veth-rx";
+		rx-clr = <0x80000000>;  //gp47[31]
+		tx-set = <0x01000000>;  //gp46[24]
+		chip-addr-hi = <0x60000000>;
+		host-addr-hi = <0x1e000000>;
+	};
+#endif
 };
 

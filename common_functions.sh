@@ -256,9 +256,44 @@ function copy_tools
     if [ "$ENABLE_BOOTLOGO" -eq 1 ];then
       python3 "$IMGTOOL_PATH"/raw2cimg.py "$BOOTLOGO_PATH" "$OUTPUT_DIR" "$FLASH_PARTITION_XML"
     fi
-    command cp --remove-destination "$FLASH_PARTITION_XML" "$OUTPUT_DIR"/
+    if [[ "$STORAGE_TYPE" == "spinor" ]]; then
+      # partition_spinor_<N>m.xml is installed under the generic name for usb_dl
+      command cp --remove-destination "$FLASH_PARTITION_XML" "$OUTPUT_DIR"/partition_spinor.xml
+    else
+      command cp --remove-destination "$FLASH_PARTITION_XML" "$OUTPUT_DIR"/
+    fi
   fi
 )}
+
+# Pick partition_spinor_<SPINOR_SIZE_MB>m.xml if the board has one (else keep
+# FLASH_PARTITION_XML), and check the layout fits in the flash.
+function select_spinor_partition_xml()
+{
+  local part_dir sized total_kb flash_kb
+
+  [[ "$STORAGE_TYPE" == "spinor" ]] || return 0
+  [[ -n "$SPINOR_SIZE_MB" && "$SPINOR_SIZE_MB" != 0 ]] || return 0
+
+  part_dir=$(dirname "$FLASH_PARTITION_XML")
+  sized="$part_dir"/partition_spinor_"$SPINOR_SIZE_MB"m.xml
+  if [ -e "$sized" ]; then
+    FLASH_PARTITION_XML="$sized"
+  else
+    print_notice "No $(basename "$sized"), use $(basename "$FLASH_PARTITION_XML")"
+  fi
+  [ -e "$FLASH_PARTITION_XML" ] || return 0
+
+  total_kb=$(python3 -c 'import sys, xml.etree.ElementTree as ET
+print(sum(int(p.get("size_in_kb", 0)) + int(p.get("size_in_b", 0)) // 1024
+          for p in ET.parse(sys.argv[1]).getroot()))' "$FLASH_PARTITION_XML") || return 1
+  flash_kb=$((SPINOR_SIZE_MB * 1024))
+  if [ "$total_kb" -gt "$flash_kb" ]; then
+    print_error "$(basename "$FLASH_PARTITION_XML") needs ${total_kb}KB > ${SPINOR_SIZE_MB}MB spinor"
+    return 1
+  elif [ "$total_kb" -lt "$flash_kb" ]; then
+    print_notice "$(basename "$FLASH_PARTITION_XML") uses ${total_kb}KB of ${SPINOR_SIZE_MB}MB spinor"
+  fi
+}
 
 function pack_upgrade
 {(

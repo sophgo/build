@@ -109,10 +109,8 @@
 };
 
 &i2c2 {
-	rtc@68 {
-		compatible = "dallas,ds1307";
-		reg = <0x68>;
-	};
+	/* RTC not populated on SE13; pins reused for 4G/5G WWAN */
+	status = "disabled";
 };
 
 &can0 {
@@ -226,5 +224,41 @@
 		gpios = <2 GPIO_ACTIVE_HIGH>;
 		output-high;
 		line-name = "SD1_PWR_EN";
+	};
+};
+
+/* 4G/5G module*/
+&gpio1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&wwan_pwr_pins>;
+};
+
+&portb {
+	wwan_pwr_en_hog {
+		gpio-hog;
+		gpios = <31 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "WWAN_PWR_EN";
+	};
+};
+
+&portc {
+	wwan_reset_hog {
+		gpio-hog;
+		gpios = <1 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "WWAN_RESET";
+	};
+	wwan_enable_hog {
+		gpio-hog;
+		gpios = <3 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "WWAN_ENABLE";
+	};
+	wwan_pwrkey_hog {
+		gpio-hog;
+		gpios = <4 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "WWAN_PWRKEY";
 	};
 };

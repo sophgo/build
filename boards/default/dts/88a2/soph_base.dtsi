@@ -2170,14 +2170,17 @@
 
 	veth:veth {
 		status = "okay";
-		compatible = "sophgon, veth";
+		compatible = "sophgo,veth";
 		reg = <0x00000000 0x05026F00 0x00000000 0x00000100>,
-			<0x00000000 0x28100078 0x00000000 0x00000008>,
-			<0x00000000 0x281000f8 0x00000000 0x00000008>,
-			<0x00000000 0x27110000 0x00000000 0x00004000>,
+			<0x00000000 0x2810007C 0x00000000 0x00000004>,
+			<0x00000000 0x281000f8 0x00000000 0x00000004>,
 			<0x00000000 0x20be9000 0x00000000 0x00001000>;
-		reg-names = "shm_reg", "gp_clr", "gp_set","intc_cfg", "cdma_cfg";
+		reg-names = "shm_reg", "gp_clr", "gp_set", "cdma_cfg";
 		interrupts = <GIC_SPI 167 IRQ_TYPE_LEVEL_HIGH>;  //gp31[2]
-		interrupt-names = "rx";
+		interrupt-names = "veth-rx";
+		rx-clr = <0x4>;  //gp31[2]
+		tx-set = <0x1000>;  //gp30[12]
+		chip-addr-hi = <0x0>;
+		host-addr-hi = <0x800>;
         };
 };

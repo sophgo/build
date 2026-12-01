@@ -1,7 +1,7 @@
 /dts-v1/;
 #include "soph_base_arm64.dtsi"
 #include "soph_asic_spinor.dtsi"
-#include "soph_default_memmap.dtsi"
+#include "soph_default_memmap_4G.dtsi"
 
 / {
 	aliases {
@@ -10,18 +10,6 @@
 
 	chosen {
 		stdout-path = "serial0:115200n8";
-	};
-
-	reserved-memory {
-		#address-cells = <0x2>;
-		#size-cells = <0x2>;
-		ranges;
-
-		//0x2_0000_0000 - 0x2_C000_0000 for VPP (owner: kenneth.liu@sophgo.com)
-		ion_for_vpp: ion_vpp_mem {
-			compatible = "vpp-region";
-			reg = <0x2 0x00000000 0x0 0xC0000000>; // 3G, for VPP
-		};
 	};
 
 	cpus {

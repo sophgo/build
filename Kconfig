@@ -469,6 +469,18 @@ config STORAGE_TYPE
 	default "spinor" if STORAGE_TYPE_spinor
 	default "sd" if STORAGE_TYPE_sd
 
+config SPINOR_SIZE_MB
+	int "SPI NOR flash size in MB (0: not specified)"
+	depends on STORAGE_TYPE_spinor
+	default 0
+	help
+	  Size of the SPI NOR flash on the board, e.g. 16 or 32.
+	  If the board provides partition/partition_spinor_<N>m.xml, it is
+	  used instead of partition/partition_spinor.xml, and the layout
+	  must fit in N MB. The board rootfs_script/clean_rootfs.sh can also
+	  use it to decide how much to trim.
+	  0 keeps partition_spinor.xml without size check.
+
 choice
 	prompt "Select kernel boot type"
 	config KERNEL_BOOT_TYPE_none
