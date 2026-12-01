@@ -111,6 +111,16 @@ class MemoryMap:
 
     # assert SPL_FDT_ADDR
 
+    # ===================
+    # Estimated u-boot relocation footprint.
+    # Keeps RTOS_ION from overlapping the u-boot runtime region.
+    # Estimate by reserve_ion() in u-boot-2021.10/common/board_f.c:
+    #   mon_len(0.56MB) + TOTAL_MALLOC_LEN(9.06MB) + noncached(2MB)
+    #   + MMU_SECTION(2MB) + bd_info + gd_t + fdt(256KB fallback) + 128KB misc
+    #   ~ 14MB; rounded up to 16MB.
+    # ===================
+    UBOOT_RELOC_SIZE = 16 * SIZE_1M
+
     # read config file
     @staticmethod
     def read_kconfig(config_file):
@@ -137,17 +147,31 @@ class MemoryMap:
         # example: read config value
         dram_size = kconfig.get('CONFIG_DRAM_SIZE', '')
         ion_size = kconfig.get('CONFIG_ION_SIZE', '')
-        rtos_sys_size = kconfig.get('CONFIG_RTOS_SYS_SIZE', '0x00000000')
-        rtos_ion_size = kconfig.get('CONFIG_RTOS_ION_SIZE', '0x00000000')
-        rtos_logo_size = kconfig.get('CONFIG_RTOS_LOGO_SIZE', '0x00000000')
-        enable_freertos = kconfig.get('CONFIG_ENABLE_FREERTOS', 'n')
-        enable_rtt = kconfig.get('CONFIG_ENABLE_RTT', 'n')
-        enable_alios = kconfig.get('CONFIG_ENABLE_ALIOS', 'n')
+        rtos_sys_size = kconfig.get('CONFIG_RTOS_SYS_SIZE', '') or '0x00000000'
+        rtos_ion_size = kconfig.get('CONFIG_RTOS_ION_SIZE', '') or '0x00000000'
+        rtos_logo_size = kconfig.get('CONFIG_RTOS_LOGO_SIZE', '') or '0x00000000'
+        rtos_scenario_b = kconfig.get('CONFIG_RTOS_SCENARIO_B', 'n')
+        setattr(MemoryMap, 'RTOS_SCENARIO_B', 1 if rtos_scenario_b == 'y' else 0)
+        # Scenario A only runs the audio/mailbox firmware. The log, share-param
+        # and PQ segments have no consumer there, so drop them and keep the
+        # whole RTOS window at 1MB instead of reserving 2MB. Boards with the
+        # C906L disabled have no scenario at all and keep the legacy layout.
+        scenario_a = rtos_scenario_b != 'y' and int(rtos_sys_size, 16) != 0
+        if scenario_a:
+            setattr(MemoryMap, 'RTOS_LOG_SIZE', 0)
+            setattr(MemoryMap, 'SHARE_PARAM_SIZE', 0)
+            setattr(MemoryMap, 'PQBIN_SIZE', 0)
         # modify private attribute values
         setattr(MemoryMap, 'DRAM_SIZE', int(dram_size, 16))
         setattr(MemoryMap, 'KERNEL_MEMORY_SIZE', int(dram_size, 16))
         setattr(MemoryMap, 'RTOS_SYS_ADDR', getattr(MemoryMap, 'FSBL_C906L_START_ADDR'))
         setattr(MemoryMap, 'RTOS_SYS_SIZE', int(rtos_sys_size, 16))
+        if scenario_a:
+            # Keep SHARE_MEM: the u-boot remoteproc node references its vdev
+            # labels, so the address has to stay inside DRAM. Carve it out of
+            # the SYS budget so the window stays at 1MB.
+            setattr(MemoryMap, 'RTOS_SYS_SIZE',
+                    getattr(MemoryMap, 'RTOS_SYS_SIZE') - getattr(MemoryMap, 'SHARE_MEM_SIZE'))
         setattr(MemoryMap, 'RTOS_LOG_ADDR',
                 getattr(MemoryMap, 'RTOS_SYS_ADDR') + getattr(MemoryMap, 'RTOS_SYS_SIZE'))
         setattr(MemoryMap, 'SHARE_MEM_ADDR',
@@ -163,11 +187,14 @@ class MemoryMap:
         setattr(MemoryMap, 'RTOS_LOGO_SIZE', int(rtos_logo_size, 16))
 
         setattr(MemoryMap, 'RTOS_SYS_TOTAL_ADDR', getattr(MemoryMap, 'FSBL_C906L_START_ADDR'))
-        if rtos_sys_size == '0x00000000' or enable_freertos == 'y':
+        if rtos_sys_size == '0x00000000':
             setattr(MemoryMap, 'RTOS_SYS_TOTAL_SIZE', getattr(MemoryMap, 'FREERTOS_SYS_SIZE'))
-        elif enable_rtt == 'y':
-            setattr(MemoryMap, 'RTOS_SYS_TOTAL_SIZE', getattr(MemoryMap, 'RTOS_SYS_SIZE'))
         else:
+            # The RTOS window always covers every little-core segment, no
+            # matter which RT-Thread scenario is selected: SYS + LOG +
+            # SHARE_MEM + SHARE_PARAM x2 + PQ + LOGO. The same fix is queued
+            # upstream as "reserve the full RTOS window for the tail
+            # placement" (Gerrit 172206).
             setattr(MemoryMap, 'RTOS_SYS_TOTAL_SIZE',
                     (getattr(MemoryMap, 'RTOS_SYS_SIZE') + getattr(MemoryMap, 'RTOS_LOG_SIZE') +
                      getattr(MemoryMap, 'SHARE_MEM_SIZE')+ (getattr(MemoryMap, 'SHARE_PARAM_SIZE') * 2) +
@@ -192,7 +219,7 @@ class MemoryMap:
         setattr(MemoryMap, 'RTOS_LOGO_ADDR',
                 getattr(MemoryMap, 'PQBIN_ADDR') + getattr(MemoryMap, 'PQBIN_SIZE'))
 
-        if enable_alios == 'y':
+        if rtos_scenario_b == 'y':
             assert getattr(MemoryMap, 'PQBIN_ADDR') + getattr(MemoryMap, 'PQBIN_SIZE') <= \
                 getattr(MemoryMap, 'FSBL_C906L_START_ADDR') + getattr(MemoryMap, 'RTOS_SYS_TOTAL_SIZE')
 
@@ -205,6 +232,8 @@ class MemoryMap:
                 getattr(MemoryMap, 'FSBL_C906L_START_ADDR')
             assert getattr(MemoryMap, 'RTOS_COMPRESS_BIN_ADDR') >= \
                 getattr(MemoryMap, 'UIMAG_ADDR') + getattr(MemoryMap, 'UIMAG_SIZE')
+            assert (getattr(MemoryMap, 'RTOS_ION_ADDR') - getattr(MemoryMap, 'CONFIG_SYS_INIT_SP_ADDR')) >= \
+                getattr(MemoryMap, 'UBOOT_RELOC_SIZE')
 
         setattr(MemoryMap, 'ION_SIZE', int(ion_size, 16))
         setattr(MemoryMap, 'ION_ADDR', getattr(MemoryMap, 'RTOS_ION_ADDR') - getattr(MemoryMap, 'ION_SIZE'))
@@ -215,10 +244,6 @@ class MemoryMap:
                 getattr(MemoryMap, 'H26X_ENC_BUFF_ADDR') + getattr(MemoryMap, 'H26X_ENC_BUFF_SIZE'))
         setattr(MemoryMap, 'BOOTLOGO_ADDR',
                 getattr(MemoryMap, 'ION_ADDR') + getattr(MemoryMap, 'ION_SIZE') - getattr(MemoryMap, 'BOOTLOGO_SIZE'))
-        if enable_alios == 'y':
-            assert getattr(MemoryMap, 'ION_ADDR') >= \
-                getattr(MemoryMap, 'FSBL_C906L_START_ADDR') + getattr(MemoryMap, 'RTOS_SYS_SIZE')
-
 #       assert getattr(MemoryMap, 'CONFIG_SYS_TEXT_BASE') >= \
 #           getattr(MemoryMap, 'UIMAG_ADDR') + getattr(MemoryMap, 'UIMAG_SIZE')
 #       assert getattr(MemoryMap, 'CONFIG_SYS_INIT_SP_ADDR') >= \

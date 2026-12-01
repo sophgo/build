@@ -72,11 +72,10 @@ config KERNEL_ENTRY_HACK
 config KERNEL_ENTRY_HACK_ADDR
 	hex
 	depends on KERNEL_ENTRY_HACK
-	default 0x80200000 if !(DUAL_OS && CHIP_ARCH_cv190x)
-	default 0x80200000 if DUAL_OS && CHIP_ARCH_cv190x
+	default 0x80200000
 	help
 	  This option allows you to set the kernel entry address in the boot image.
-	  The default address will change based on the configuration of dual OS and chip architecture.
+	  The default address is 0x80200000 for every cv190x configuration.
 
 config DEBUG_INFO
 	bool "Compile the application with debug info"
@@ -235,7 +234,7 @@ config BUILD_FOR_DEBUG
 config FASTBOOT_GENERAL
 	bool "Build SDK with general fastboot options"
 	default n
-	depends on !BUILD_FOR_DEBUG && DUAL_OS
+	depends on !BUILD_FOR_DEBUG && RTOS_SCENARIO_B
 	select FASTBOOT if FASTBOOT_GENERAL
 	select UBOOT_SPL_CUSTOM if FASTBOOT_GENERAL
 	select BOOT_TIME_OPTIMIZATION if FASTBOOT_GENERAL
@@ -248,7 +247,7 @@ config FASTBOOT_GENERAL
 config FASTBOOT
 	bool "Fast boot"
 	default n
-	depends on !BUILD_FOR_DEBUG && DUAL_OS
+	depends on !BUILD_FOR_DEBUG && RTOS_SCENARIO_B
 	help
 		This enables fast boot features.
 		1. activate linux funtion controlled by __FASTBOOT__
@@ -377,7 +376,7 @@ config BOOT_IMAGE_SINGLE_DTB
 
 config C906L_DMA_ENABLE
 	bool "enable the C906L DMA functions"
-        depends on DUAL_OS
+        depends on RTOS_SCENARIO_B
 	default y
 	help
 	  Say "y/n" here to enable/disable C906L DMA functions
@@ -391,8 +390,8 @@ config AUD_DRV_SEL
 	  Say "y/n" here to enable/disable audio drv position.
 
 config AUD_3A_SEL
-	bool "enable 3a in alios"
-	depends on ENABLE_ALIOS
+	bool "enable 3a in the little-core media firmware"
+	depends on RTOS_SCENARIO_B
 	default n
 	help
 	  Say "y/n" here to enable/disable 3a in alios.
@@ -783,60 +782,96 @@ endmenu
 
 menu "RTOS options"
 
-config DUAL_OS
-	bool "Build double OS"
-	default n
-	help
-	  build double os, default "linux + alios"
-
-choice
-prompt "RTOS TYPE"
-default ENABLE_RTT if !DUAL_OS
-default ENABLE_ALIOS if DUAL_OS
-help
-	when DUAL_OS=n, can select freertos or rt-thread for RTOS
-	when DUAL_OS=y, only select alios or rt-thread for RTOS
-
-config ENABLE_FREERTOS
-	bool "FREERTOS"
-	depends on !DUAL_OS
-	help
-	  Enable freertos.
-
-config ENABLE_ALIOS
-	bool "ALIOS"
-	depends on DUAL_OS
-	help
-	  Enable alios.
-
 config ENABLE_RTT
 	bool "RT-Thread"
+	depends on !DISABLE_C906L
+	default y
 	help
-	  Enable RT-Thread.
+	  cv190x ships only RT-Thread on the little core. AliOS and FreeRTOS
+	  were retired; the symbol is kept because the build scripts use it.
+	  Disabling the C906L implies there is no little core to run the
+	  firmware on, so the two options are mutually exclusive.
+
+choice
+	prompt "RT-Thread scenario"
+	default RTOS_SCENARIO_A
+	depends on !DISABLE_C906L
+	help
+	  A: the C906L runs the audio offload firmware; Linux owns the media
+	     pipeline and talks to the little core over the mailbox cmdq.
+	  B: the C906L runs the full media pipeline (the role AliOS used to
+	     play), with a dedicated RTOS_ION window reserved for it.
+
+config RTOS_SCENARIO_A
+	bool "A: audio offload on C906L"
+
+config RTOS_SCENARIO_B
+	bool "B: full media on C906L"
+
+endchoice
+
+choice
+	prompt "RT-Thread scenario B boot type"
+	default RTB_NORMAL
+	depends on RTOS_SCENARIO_B
+	help
+	  Scenario B keeps the old AliOS two-stage split: "normal" boots the
+	  media firmware from the regular slot, "fast" uses the fastboot
+	  pipeline. Only visible when scenario B is selected.
+
+config RTB_NORMAL
+	bool "normal"
+
+config RTB_FAST
+	bool "fast"
+
+endchoice
+
+config RTT_SOLUTION
+	string
+	default "c906l_audio" if RTOS_SCENARIO_A
+	default "c906l_media" if RTOS_SCENARIO_B
+	# Boards without the C906L have no scenario; keep the name non-empty so
+	# derived install paths do not collapse to install/_<project>.
+	default "c906l_audio"
+
+config RTT_PROJECT
+	string "RT-Thread customization project"
+	default ""
+	help
+	  Project directory under cvi_rtt/solutions/<solution>/customization/.
+	  Leave empty to use the SDK board name.
 
 config DISABLE_C906L
 	bool "Disable C906L"
 	help
 	  Disable OS for C906L
-endchoice
+
+# Legacy symbol. Some external CI jobs still pass "DUAL_OS=n" to setconfig;
+# the dual-OS split is derived from RTOS_SCENARIO_B now, so keep the symbol
+# defined (invisible, always n) instead of failing those scripts.
+config DUAL_OS
+	bool
+	default y if RTOS_SCENARIO_B
+	default n
 
 config ENABLE_RTOS_DUMP_PRINT
 	bool "Enable FREE RTOS DUMP PRINT MSG"
-	depends on ENABLE_FREERTOS || ENABLE_RTT
-	default y if ENABLE_FREERTOS || ENABLE_RTT
+	depends on ENABLE_RTT
+	default y if ENABLE_RTT
 	help
-	  Enable freertos dump print msg.
+	  Enable RT-Thread dump print msg.
 
 config DUMP_PRINT_SZ_IDX
 	int "Select dump print size idx"
-	depends on ENABLE_FREERTOS || ENABLE_RTT
-	default 17 if ENABLE_FREERTOS || ENABLE_RTT
+	depends on ENABLE_RTT
+	default 17 if ENABLE_RTT
 	help
 		dump print size will be 1 << IDX.
 
 config FAST_IMAGE_TYPE
 	int "Select fast image type"
-	depends on ENABLE_FREERTOS || ENABLE_RTT
+	depends on ENABLE_RTT
 	default 0
 	help
 		default fast image type is 0.
@@ -845,56 +880,17 @@ config FAST_IMAGE_TYPE
 		E_FAST_H264 : 2
 		E_FAST_H265 : 3
 
-config CHIP_BIG_ARM
-	bool
-    depends on ENABLE_ALIOS
-	default y if ARCH = "arm"
-
-choice
-    prompt "Solution in AliOS"
-    depends on ENABLE_ALIOS
-    default NORM_SOLUTION
-    help
-        Don't change this option, if you don't know how it work.
-        NORM_SOLUTION - The default option for general use.
-        FAST_SOLUTION - Designed for fast boot of media in special scenarios,
-                        such as the fastboot test.
-
-config NORM_SOLUTION
-    bool "Norm Solution"
-    depends on ENABLE_ALIOS
-    help
-        The default option for general use.
-
-config FAST_SOLUTION
-    bool "Fast Solution"
-    depends on ENABLE_ALIOS
-    help
-        Designed for fast boot of media in special scenarios, such as the fastboot test.
-
-endchoice
-
-config ALIOS_SOLUTION
-    string # "Solution in AliOS"
-    depends on ENABLE_ALIOS
-    default "normboot" if NORM_SOLUTION
-    default "fastboot" if FAST_SOLUTION
-    help
-        Don't change this value, if you don't know how to run it.
-        "normboot" - The default value for general use.
-        "fastboot" - Designed for fast boot of media in special scenarios, such as the fastboot test.
-
 config MEDIA_SUPPORT_PROC
     bool "Media Proc Support"
-    depends on ENABLE_ALIOS
+    depends on RTOS_SCENARIO_B
     default y
     help
-        If set to "y", some media modules' proc commands will be enabled in AliOS.
-        If set to "n", some media modules' proc commands will be disabled in AliOS.
+        If set to "y", some media modules' proc commands will be enabled in
+        the RT-Thread media firmware.
 
 config RTOS_INIT_MEDIA
     bool "Automatically Initialize Media in RTOS"
-    depends on ENABLE_ALIOS
+    depends on RTOS_SCENARIO_B
     default n
     help
         If set to "y", the media will be automatically initialized by RTOS.
@@ -902,39 +898,15 @@ config RTOS_INIT_MEDIA
 
 config RTOS_PARSE_PARAM
     bool "Parse Params in RTOS"
-    depends on ENABLE_ALIOS && RTOS_INIT_MEDIA
+    depends on RTOS_SCENARIO_B && RTOS_INIT_MEDIA
     default n
     help
         If set to "y", the RTOS will parse parameters from the param.bin file.
         If set to "n", the RTOS will use the default parameters.
 
-choice
-    prompt "Alios uart in dualos"
-    default DW_UART
-
-config DW_UART
-        bool "Enable dw uart"
-        depends on ENABLE_ALIOS
-        help
-          set enable dw uart in Dualos.
-
-config VIRTUAL_UART
-        bool "Enable virtual uart"
-        depends on ENABLE_ALIOS
-        help
-          set enable virtual uart in Dualos.
-
-endchoice
-
-config MIRROR_2ND_PACK_HEAD
-        bool "Update second mirror image with 128 byte headers"
-        depends on ENABLE_ALIOS
-        default n
-        help
-          set alios with 128 byte headers update to storage.
-
 config RTOS_BUILD_IN_FIP
         bool "RTOS image build in to fip.bin"
+        depends on !RTOS_SCENARIO_B
         default y
         help
           select the rtos imgae build in to fip.bin or not.
@@ -942,22 +914,26 @@ config RTOS_BUILD_IN_FIP
           If set to "y", the rtos image is build in to fip.bin.
           If set to "n", the rtos image is not build in to fip.bin.
 		  If it's not set, it is same as "n"
+          Scenario B keeps the RTOS image in its own "2nd" partition, so
+          this option is forced off (and hidden) whenever scenario B is selected.
 
 choice
 	prompt "Rtos Image Compression Type"
-	default RTOS_COMPRESS_LZMA if ENABLE_ALIOS
-	default RTOS_COMPRESS_ORIG if ENABLE_FREERTOS
 	default RTOS_COMPRESS_ORIG if ENABLE_RTT
 	help
-		when ENABLE_FREERTOS=y, compression type is forced to "orig"
+		Select the compression of the RT-Thread image. It only applies when
+		the firmware lives in its own 2nd partition (RTOS_BUILD_IN_FIP=n):
+		an image packed into fip.bin stays uncompressed, and the AOV
+		suspend path needs an uncompressed rtos.bin in rootfs because the
+		kernel loader does not decompress it.
 
 	config RTOS_COMPRESS_ORIG
 	bool "orig"
 	config RTOS_COMPRESS_LZMA
-        depends on !(ENABLE_FREERTOS|| ENABLE_RTT)
+	depends on !RTOS_BUILD_IN_FIP && !SUSPEND
 	bool "lzma"
 	config RTOS_COMPRESS_LZ4
-        depends on !(ENABLE_FREERTOS|| ENABLE_RTT)
+	depends on !RTOS_BUILD_IN_FIP && !SUSPEND
 	bool "lz4"
 endchoice
 
@@ -971,7 +947,7 @@ config RTOS_COMPRESS_TYPE
 		default compress type is "lzma"
 		The choices of compress type are "lz4" and "lzma" or "orig"
 
-source "output/Kconfig.pipelines"
+osource "output/Kconfig.pipelines"
 
 endmenu
 

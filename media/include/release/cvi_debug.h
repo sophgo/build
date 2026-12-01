@@ -11,12 +11,17 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#ifdef __linux__
 #include <syslog.h>
+#endif
 #include <string.h>
 #include <cvi_common.h>
 #ifdef CONFIG_KERNEL_RHINO
 #include <debug/dbg.h>
 #include <drv/tick.h>
+#endif
+#ifdef CONFIG_KERNEL_RTT
+#include <rtthread.h>
 #endif
 
 #ifdef __cplusplus
@@ -55,11 +60,8 @@ typedef struct _LOG_LEVEL_CONF_S {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-variable"
 
-#ifdef CONFIG_KERNEL_RHINO
-extern CVI_S32 log_levels[CVI_ID_BUTT];
-#else
-extern CVI_S32 * log_levels;
-#endif
+
+extern CVI_S32 *log_levels;
 extern CVI_CHAR const *log_name[8];
 
 #pragma GCC diagnostic pop
@@ -99,6 +101,15 @@ static const char *const MOD_STRING[] = FOREACH_MOD(_GENERATE_STRING);
 		CVI_S32 LogLevel = (log_levels == NULL) ? CONFIG_CVI_LOG_TRACE_LEVEL : log_levels[enModId];      \
 		if (level <= LogLevel)	       \
 			aos_debug_printf("[%d][%s-%s] " fmt, csi_tick_get_ms(), CVI_GET_MOD_NAME(enModId), log_name[level],    \
+			##__VA_ARGS__); 		  \
+	} while (0)
+#elif defined(CONFIG_KERNEL_RTT)
+
+#define CVI_TRACE(level, enModId, fmt, ...) 		   \
+	do {                                                   \
+		CVI_S32 LogLevel = (log_levels == NULL) ? CONFIG_CVI_LOG_TRACE_LEVEL : log_levels[enModId];      \
+		if (level <= LogLevel)	       \
+			rt_kprintf("[%u][%s-%s] " fmt, (unsigned int)rt_tick_get_millisecond(), CVI_GET_MOD_NAME(enModId), log_name[level],    \
 			##__VA_ARGS__); 		  \
 	} while (0)
 #else

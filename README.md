@@ -37,7 +37,7 @@ defconfig cv1902hp_wevb_0014a_spinor
     SDK VERSION: musl_arm, RPC=0
     ATF options: ATF_KEY_SEL=default, BL32=1
     Linux source folder:linux_5.10, Uboot source folder: u-boot-2021.10
-    ENABLE_DUAL_OS: y
+    RT-Thread scenario: B
     CROSS_COMPILE_PREFIX: arm-none-linux-musleabihf-
     PACK_BOOTLOGO: n
     Flash layout xml: build/boards/cv190x/cv1902hp_wevb_0014a_spinor/partition/partition_spinor.xml
@@ -92,7 +92,6 @@ ls install/soc_cv1902hp_wevb_0014a_spinor
   - menuconfig_rtt
   - clean_uboot
   - clean_rtt
-  - clean_alios
   - clean_rtos
   - clean_atf
   - clean_kernel

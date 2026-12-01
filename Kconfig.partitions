@@ -68,6 +68,7 @@ config PARTITION_2_LABEL
 
 config PARTITION_2_SIZE
     string "Partition 2 Size (in KB), multiple of 64KB or 128KB"
+    default "512" if STORAGE_TYPE_spinor
     default "3072"
     depends on PARTITION_2
 	help
@@ -97,8 +98,15 @@ config PARTITION_2_TYPE
 # Repeat for Partition 3
 config PARTITION_3
     bool "Enable Partition 3"
-    depends on PARTITION_COUNT >= 3 && DUAL_OS
-    default y if PARTITION_COUNT >= 3
+    depends on PARTITION_COUNT >= 3 && (RTOS_SCENARIO_B || DISABLE_C906L)
+    default n
+    help
+      Scenario B legacy layouts use partition 3 as the BOOT slot (8MB).
+      Boards that already define their own BOOT partition (e.g. the board
+      defconfig sets PARTITION_4 = "BOOT") must leave this disabled,
+      otherwise two partitions would carry the same "BOOT" label. Boards
+      built on the default partition layout (palladium, fpga) enable it
+      explicitly in their defconfig.
 
 config PARTITION_3_LABEL
     string "Partition 3 Label"

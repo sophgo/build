@@ -338,16 +338,14 @@ ifneq (${CONFIG_SUSPEND},y)
 KERNEL_CONFIG += SUSPEND=n
 endif
 
-ifeq (${CONFIG_ENABLE_FREERTOS}, y)
-KERNEL_CONFIG += CVI_RTOS_CMDQU=y
+ifeq (${CONFIG_SUSPEND}, y)
+KERNEL_CONFIG += CVITEK_C906L=y
 endif
 
-ifeq (${CONFIG_ENABLE_RTT}, y)
-KERNEL_CONFIG += CVI_RTOS_CMDQU=y
-endif
-
-ifeq (${CONFIG_ENABLE_ALIOS}, y)
+ifeq (${CONFIG_RTOS_SCENARIO_B}, y)
 KERNEL_CONFIG += CVI_DUAL_OS_CLK=y
+# Scenario B keeps the old dual-OS semantics for the media/osdrv builds.
+export CONFIG_DUAL_OS=y
 endif
 
 # Make a copy to .config~
@@ -616,7 +614,7 @@ ifneq ("$(wildcard $(SDK_VER_FOLDER_PATH))", "")
 	${Q}cp -r $(SDK_VER_FOLDER_PATH)/* $(OUTPUT_DIR)/rootfs
 endif
 	# Save used ko insmod
-ifeq ($(CONFIG_DUAL_OS),y)
+ifeq ($(CONFIG_RTOS_SCENARIO_B),y)
 	${Q}sed -i '/^modules_single_seq="/,/^"/d' $(OUTPUT_DIR)/rootfs/system/ko/loadsystemko.sh
 else
 	${Q}sed -i '/^modules_dualos_seq="/,/^"/d' $(OUTPUT_DIR)/rootfs/system/ko/loadsystemko.sh
@@ -675,6 +673,9 @@ rootfs-pack:export CROSS_COMPILE_SDK=$(patsubst "%",%,$(CONFIG_CROSS_COMPILE_SDK
 rootfs-pack:export OSDRV_BUILD_IN:=$(CONFIG_OSDRV_BUILD_IN)
 rootfs-pack:$(OUTPUT_DIR)/rawimages
 rootfs-pack:rootfs-prepare
+# Install (AOV) or remove (normal) /lib/firmware/rtos.bin after the rootfs
+# tree is prepared, so switching modes with the same build tree is safe.
+rootfs-pack:c906l-fw-install
 rootfs-pack:
 	$(call print_target)
 	${Q}printf '\033[1;36;40m  Striping rootfs \033[0m\n'
@@ -858,7 +859,6 @@ cfg:cfg-build
 	$(call raw2cimg ,cfg.$(STORAGE_TYPE))
 
 -include riscv.mk
--include alios.mk
 
 ################################################################################
 # busybox targets

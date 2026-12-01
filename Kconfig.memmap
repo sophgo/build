@@ -3,20 +3,22 @@ config DRAM_SIZE
     hex "DRAM size"
     default 0x20000000
 
-# we can choice multi default values or set other value
+# The RTOS window size follows the RT-Thread scenario:
+#   A (audio offload)     : 1MB, no ION window
+#   B (full media offload): 4MB, plus a dedicated RTOS_ION window
 choice
     prompt "Select RTOS SYS size"
-    default RTOS_SYS_4M if ENABLE_ALIOS
-    default RTOS_SYS_1M if ENABLE_FREERTOS
-    default RTOS_SYS_1M if ENABLE_RTT
+    default RTOS_SYS_0M if DISABLE_C906L
+    default RTOS_SYS_4M if RTOS_SCENARIO_B
+    default RTOS_SYS_1M if RTOS_SCENARIO_A
 
 config RTOS_SYS_4M
     bool "0x00400000"
-    depends on ENABLE_ALIOS
+    depends on RTOS_SCENARIO_B
 
 config RTOS_SYS_1M
     bool "0x00100000"
-    depends on ENABLE_FREERTOS || ENABLE_RTT
+    depends on RTOS_SCENARIO_A
 
 config RTOS_SYS_0M
     bool "0x00000000"
@@ -33,18 +35,127 @@ config RTOS_SYS_SIZE
     default 0x00100000 if RTOS_SYS_1M
     default 0x00000000 if RTOS_SYS_0M
 
+# DDR size classes, derived from DRAM_SIZE so that the board defconfigs do not
+# have to carry them. Sizes outside these classes (512MB simulation platforms)
+# fall through to the generic defaults or to "other".
+config DDR_64M
+    bool
+    default y if DRAM_SIZE = 0x04000000
+
+config DDR_128M
+    bool
+    default y if DRAM_SIZE = 0x08000000
+
+config DDR_256M
+    bool
+    default y if DRAM_SIZE = 0x10000000
+
+# Same shape as the RTOS SYS choice: the value has to come from a choice so
+# that switching scenario re-derives it (a plain hex keeps its stored value,
+# e.g. the 0 written out for scenario A, and scenario B would silently get no
+# ION window). The window grows with the DDR size; "other" is the escape hatch
+# for board specific sizes.
+choice
+    prompt "Select RTOS ION size"
+    default RTOS_ION_12M if RTOS_SCENARIO_B && DDR_64M
+    default RTOS_ION_24M if RTOS_SCENARIO_B && DDR_128M
+    default RTOS_ION_32M if RTOS_SCENARIO_B && DDR_256M
+    default RTOS_ION_12M if RTOS_SCENARIO_B
+    default RTOS_ION_0M
+
+config RTOS_ION_0M
+    bool "0x00000000"
+    depends on RTOS_SCENARIO_A || DISABLE_C906L
+
+config RTOS_ION_12M
+    bool "0x00C00000"
+    depends on RTOS_SCENARIO_B
+
+config RTOS_ION_24M
+    bool "0x01800000"
+    depends on RTOS_SCENARIO_B
+
+config RTOS_ION_32M
+    bool "0x02000000"
+    depends on RTOS_SCENARIO_B
+
+config RTOS_ION_OTHER
+    bool "other"
+
+endchoice
+
 config RTOS_ION_SIZE
-    hex "RTOS ION size"
-    default 0x06000000 if ENABLE_ALIOS
-    depends on ENABLE_ALIOS
+    hex "RTOS ION size" if RTOS_ION_OTHER
+    default 0x00C00000 if RTOS_ION_12M
+    default 0x01800000 if RTOS_ION_24M
+    default 0x02000000 if RTOS_ION_32M
+    default 0x00000000 if RTOS_ION_0M
+    default 0x00000000
+    help
+      Media buffer window reserved for the little-core firmware in scenario B.
+      Defaults follow the DDR size (64MB: 12MB, 128MB: 24MB, 256MB: 32MB).
+      Pick "other" to enter a board specific size.
+
+# Linux side ION. In scenario B the media pipeline moves to the little core,
+# so the Linux buffer can shrink by one step and give the RAM back to the
+# kernel; the scenario A values are unchanged.
+#
+# The choice members are duplicated per scenario on purpose: a member without a
+# scenario dependency keeps its stored value when the scenario is switched (the
+# same trap that made RTOS_ION stay 0), while an unsatisfied dependency makes
+# the choice fall back to the default for the new scenario.
+choice
+    prompt "Select Linux ION size"
+    default ION_A_16M if RTOS_SCENARIO_A && DDR_64M
+    default ION_A_32M if RTOS_SCENARIO_A && (DDR_128M || DDR_256M)
+    default ION_A_16M if RTOS_SCENARIO_A
+    default ION_B_8M if RTOS_SCENARIO_B && DDR_64M
+    default ION_B_16M if RTOS_SCENARIO_B && (DDR_128M || DDR_256M)
+    default ION_B_16M if RTOS_SCENARIO_B
+    default ION_A_16M
+
+config ION_A_8M
+    bool "0x00800000"
+    depends on RTOS_SCENARIO_A
+
+config ION_A_16M
+    bool "0x01000000"
+    depends on RTOS_SCENARIO_A
+
+config ION_A_32M
+    bool "0x02000000"
+    depends on RTOS_SCENARIO_A
+
+config ION_B_8M
+    bool "0x00800000"
+    depends on RTOS_SCENARIO_B
+
+config ION_B_16M
+    bool "0x01000000"
+    depends on RTOS_SCENARIO_B
+
+config ION_B_32M
+    bool "0x02000000"
+    depends on RTOS_SCENARIO_B
+
+config ION_SIZE_OTHER
+    bool "other"
+
+endchoice
 
 config ION_SIZE
-    hex "ION size"
-    default 0x00600000
+    hex "ION size" if ION_SIZE_OTHER
+    default 0x00800000 if ION_A_8M || ION_B_8M
+    default 0x01000000 if ION_A_16M || ION_B_16M
+    default 0x02000000 if ION_A_32M || ION_B_32M
+    default 0x01000000
+    help
+      Linux side ION. Defaults follow DDR size and scenario (scenario B gives
+      one step back to the kernel); pick "other" to enter a board specific
+      size (fpga / palladium keep their own values).
 
 config RTOS_LOGO_SIZE
     hex "RTOS LOGO size"
-    default 0x00000000 if ENABLE_ALIOS
-    depends on ENABLE_ALIOS
+    default 0x00000000
 
 endmenu

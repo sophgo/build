@@ -871,7 +871,6 @@ function clean_all()
 {
   clean_uboot
   [[ "$ARCH" == "riscv" ]] && clean_opensbi
-  [[ "$ENABLE_ALIOS" == y ]] && clean_alios
   clean_rtos
   [[ "$ATF_SRC" == y ]] && clean_atf
   clean_kernel
@@ -986,7 +985,7 @@ function cvi_setup_env()
   fi
 
   export BRAND BUILD_VERBOSE DEBUG PROJECT_FULLNAME
-  export OUTPUT_DIR ATF_PATH BM_BLD_PATH OPENSBI_PATH UBOOT_PATH FREERTOS_PATH ALIOS_PATH RTT_PATH
+  export OUTPUT_DIR ATF_PATH BM_BLD_PATH OPENSBI_PATH UBOOT_PATH RTT_PATH
   export KERNEL_PATH RAMDISK_PATH OSDRV_PATH TOOLS_PATH COMMON_TOOLS_PATH MW_PATH
 
   PROJECT_FULLNAME="$CHIP"_"$BOARD"
@@ -1004,9 +1003,7 @@ function cvi_setup_env()
   BUILDROOT_PATH="$TOP_DIR"/buildroot-2021.05
   ATF_PATH="$TOP_DIR"/arm-trusted-firmware
   UBOOT_PATH="$TOP_DIR/$UBOOT_SRC"
-  FREERTOS_PATH="$TOP_DIR"/freertos
   RTT_PATH="$TOP_DIR"/rt-thread
-  ALIOS_PATH="$TOP_DIR"/cvi_alios
   KERNEL_PATH="$TOP_DIR"/"$KERNEL_SRC"
   OSDRV_PATH="$TOP_DIR"/osdrv
   RAMDISK_PATH="$TOP_DIR"/ramdisk
@@ -1159,7 +1156,7 @@ cvi_print_env()
   echo -e "  SDK VERSION: \e[34m$SDK_VER\e[0m, RPC=\e[34m$MULTI_PROCESS_SUPPORT\e[0m"
   echo -e "  ATF options: ATF_KEY_SEL=\e[34m$ATF_KEY_SEL\e[0m, BL32=\e[34m$ATF_BL32\e[0m"
   echo -e "  Linux source folder:\e[34m$KERNEL_SRC\e[0m, Uboot source folder: \e[34m$UBOOT_SRC\e[0m"
-  echo -e "  ENABLE_DUAL_OS: $DUAL_OS"
+  echo -e "  RT-Thread scenario: $( if [ "$DISABLE_C906L" = y ]; then echo disabled; elif [ "$RTOS_SCENARIO_B" = y ]; then echo B; else echo A; fi )"
   echo -e "  CROSS_COMPILE_PREFIX: \e[34m$CROSS_COMPILE\e[0m"
   echo -e "  PACK_BOOTLOGO: $PACK_BOOTLOGO"
   echo -e "  Flash layout xml: $FLASH_PARTITION_XML"
@@ -1189,15 +1186,16 @@ export TOP_DIR BUILD_PATH
 "${BUILD_PATH}/scripts/boards_scan.py" --gen-build-kconfig
 "${BUILD_PATH}/scripts/gen_sensor_config.py"
 "${BUILD_PATH}/scripts/gen_panel_config.py"
-[[ -d "${TOP_DIR}/cvi_alios" ]] && ""${BUILD_PATH}/scripts/gen_pipeline_config.py""
+"${BUILD_PATH}/scripts/gen_pipeline_config.py"
+[[ -f "${TOP_DIR}/build/credential.sh" ]] && source "${TOP_DIR}/build/credential.sh"
 
 # import common functions
 # shellcheck source=./common_functions.sh
 source "$TOP_DIR/build/common_functions.sh"
+# shellcheck source=./release_functions.sh
+source "$TOP_DIR/build/release_functions.sh"
 # shellcheck source=./riscv_functions.sh
 source "$TOP_DIR/build/riscv_functions.sh"
-# shellcheck source=./alios_functions.sh
-source "$TOP_DIR/build/alios_functions.sh"
 
 source "$TOP_DIR/build/tools/cv190x/pld_tools/pld_backdoor.sh"
 

@@ -5,5 +5,13 @@
 #include "cv190x_default_memmap.dtsi"
 
 / {
+	c906l: c906l {
+		compatible = "cvitek,c906l";
+		memory-region = <&rtos_reserved>;
+	};
+};
 
+&c906l {
+	/* AOV single-core: C906L firmware is loaded and started by Linux. */
+	cvitek,c906l-boot-by-linux;
 };
