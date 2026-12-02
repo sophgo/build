@@ -39,11 +39,8 @@ fsbl%: export ENABLE_BURN_BUTTON=${CONFIG_ENABLE_BURN_BUTTON}
 fsbl%: export GPIO_GRP=${CONFIG_GPIO_GRP}
 fsbl%: export GPIO_PIN=${CONFIG_GPIO_PIN}
 endif
-ifeq (${CONFIG_BUILD_FOR_DEBUG},y)
-fsbl%: export LOG_LEVEL=3
-else
-fsbl%: export LOG_LEVEL=1
-endif
+fsbl%: export LOG_LEVEL=$(call qstrip,${CONFIG_FSBL_LOG_LEVEL})
+fsbl%: export AOV_REDUCE_TIME=$(if $(filter y,${CONFIG_FSBL_SKIP_SRAM_LOG}),y,n)
 ifeq (${CONFIG_ENABLE_FREERTOS},y)
 fsbl-build: rtos
 fsbl%: export BLCP_2ND_PATH=${FREERTOS_PATH}/yoc.bin
@@ -102,6 +99,9 @@ fsbl-clean: rtos-clean rtt-clean
 	$(call print_target)
 	${Q}$(MAKE) -C ${FSBL_PATH} clean O=${FSBL_OUTPUT_PATH}
 	${Q}rm -rf ${BL2_CVIPART_DEP}
+	${Q}rm -f ${OUTPUT_DIR}/fip.bin ${OUTPUT_DIR}/fip_spl.bin
+	${Q}rm -f ${OUTPUT_DIR}/rawimages/fip.bin ${OUTPUT_DIR}/rawimages/fip_spl.bin
+	${Q}rm -f ${UBOOT_OUTPUT_CONFIG_PATH}
 
 u-boot-dep: ${OUTPUT_DIR}/elf ${OUTPUT_DIR}/rawimages fsbl-build
 	$(call print_target)

@@ -202,5 +202,7 @@ struct rgn_mosaic_cfg {
 #define BASE_CACHE_INVLD	_IOW(IOCTL_BASE_MAGIC, 0x06, struct sys_cache_op)
 #define BASE_CACHE_FLUSH	_IOW(IOCTL_BASE_MAGIC, 0x07, struct sys_cache_op)
 #define BASE_GET_TIMESTAMP	_IOR(IOCTL_BASE_MAGIC, 0x08, uint64_t)
+#define BASE_SET_AOV_MODE	_IOW(IOCTL_BASE_MAGIC, 0x09, bool)
+#define BASE_GET_AOV_MODE	_IOR(IOCTL_BASE_MAGIC, 0x0a, bool)
 
 #endif

@@ -109,6 +109,8 @@
 			<GIC_SPI 95 IRQ_TYPE_LEVEL_HIGH>;
 		clocks = <&clk CV184X_CLK_TPU>, <&clk CV184X_CLK_TPU_SYS>, <&clk CV184X_CLK_TPU_GDMA>;
 		clock-names = "clk_tpu", "clk_tpu_sys", "clk_tpu_gdma";
+		resets = <&rst RSTN_TPU_SYS>, <&rst RSTN_TPU>, <&rst RSTN_GDMA>;
+		reset-names = "res_tpusys", "res_tpu", "res_gdma";
 	};
 
 	mon {

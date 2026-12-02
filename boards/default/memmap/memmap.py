@@ -81,11 +81,12 @@ class MemoryMap:
     # ===================
     CVI_UPDATE_HEADER_SIZE = SIZE_1K
     CVI_MMC_SKIP_TUNING_SIZE = SIZE_1K
-    UIMAG_SIZE = 4 * SIZE_1M
+    # usb/sd download block size is 16M, so uimage size is set to 16M.
+    UIMAG_SIZE = 16 * SIZE_1M
 
-    # kernel image loading buffer
+    # uimage_addr used to load kernel image, then decompress to 0x80708000 for dual_os,
+    # some kernel size is large, so uimage_addr is set to 20M.
     UIMAG_ADDR = DRAM_BASE + 20 * SIZE_1M
-    # UIMAG_ADDR = ION_ADDR + ION_SIZE + 12 * SIZE_1M
     CVI_UPDATE_HEADER_ADDR = UIMAG_ADDR - CVI_UPDATE_HEADER_SIZE
     CVI_MMC_SKIP_TUNING_ADDR = CVI_UPDATE_HEADER_ADDR - CVI_MMC_SKIP_TUNING_SIZE
     # spl fdt addr
@@ -94,19 +95,27 @@ class MemoryMap:
 
     # FSBL decompress buffer
     FSBL_UNZIP_ADDR = UIMAG_ADDR
-    FSBL_UNZIP_SIZE = UIMAG_SIZE
-
-    # u-boot's run address and entry point
-    CONFIG_SYS_TEXT_BASE = DRAM_BASE + 64 * SIZE_1M - 8 * SIZE_1M
-    # SYS_TEXT_SIZE 1M
+    FSBL_UNZIP_SIZE = 4 * SIZE_1M
 
     # u-boot's init stack point is only used before board_init_f()
-    # CONFIG_SYS_INIT_SP_ADDR = UIMAG_ADDR + UIMAG_SIZE
+    # After relocation it is no longer used, so it may overlap with the UIMAGE region.
+    CONFIG_SYS_INIT_SP_ADDR = UIMAG_ADDR + UIMAG_SIZE
 
-    # asssert CONFIG_SYS_INIT_SP_ADDR +  SIZE_1M <= ION_ADDR
-    CONFIG_SYS_INIT_SP_ADDR = CONFIG_SYS_TEXT_BASE - 3 * SIZE_1M
+    # u-boot's run address and entry point.
+    # Placed low, right above UIMAG, so it stays out of ION's downward growth path.
+    CONFIG_SYS_TEXT_BASE = CONFIG_SYS_INIT_SP_ADDR + 1 * SIZE_1M
 
     # assert SPL_FDT_ADDR
+
+    # ===================
+    # Estimated u-boot relocation footprint.
+    # Keeps RTOS_ION from overlapping the u-boot runtime region.
+    # Estimate by reserve_ion() in u-boot-2021.10/common/board_f.c:
+    #   mon_len(0.56MB) + TOTAL_MALLOC_LEN(9.06MB) + noncached(2MB)
+    #   + MMU_SECTION(2MB) + bd_info + gd_t + fdt(256KB fallback) + 128KB misc
+    #   ~ 14MB; rounded up to 16MB.
+    # ===================
+    UBOOT_RELOC_SIZE = 16 * SIZE_1M
 
     # read config file
     @staticmethod
@@ -140,6 +149,12 @@ class MemoryMap:
         enable_freertos = kconfig.get('CONFIG_ENABLE_FREERTOS', 'n')
         enable_rtt = kconfig.get('CONFIG_ENABLE_RTT', 'n')
         enable_alios = kconfig.get('CONFIG_ENABLE_ALIOS', 'n')
+        kernel_entry_hack = kconfig.get('CONFIG_KERNEL_ENTRY_HACK', 'n')
+        kernel_entry_addr_str = kconfig.get('CONFIG_KERNEL_ENTRY_HACK_ADDR', '')
+        if kernel_entry_hack == 'y' and kernel_entry_addr_str:
+            kernel_entry_addr = int(kernel_entry_addr_str, 16)
+        else:
+            kernel_entry_addr = 0
         # modify private attribute values
         setattr(MemoryMap, 'DRAM_SIZE', int(dram_size, 16))
         setattr(MemoryMap, 'KERNEL_MEMORY_SIZE', int(dram_size, 16))
@@ -182,7 +197,9 @@ class MemoryMap:
             assert getattr(MemoryMap, 'RTOS_ION_ADDR') >= \
                 getattr(MemoryMap, 'FSBL_C906L_START_ADDR') + getattr(MemoryMap, 'RTOS_SYS_SIZE')
             assert getattr(MemoryMap, 'RTOS_COMPRESS_BIN_ADDR') >= \
-                getattr(MemoryMap, 'UIMAG_ADDR') + getattr(MemoryMap, 'UIMAG_SIZE')
+                getattr(MemoryMap, 'FSBL_UNZIP_ADDR') + getattr(MemoryMap, 'FSBL_UNZIP_SIZE')
+            assert (getattr(MemoryMap, 'RTOS_ION_ADDR') - getattr(MemoryMap, 'CONFIG_SYS_INIT_SP_ADDR')) >= \
+                getattr(MemoryMap, 'UBOOT_RELOC_SIZE')
 
         setattr(MemoryMap, 'ION_SIZE', int(ion_size, 16))
         setattr(MemoryMap, 'ION_ADDR', getattr(MemoryMap, 'RTOS_ION_ADDR') - getattr(MemoryMap, 'ION_SIZE'))
@@ -201,3 +218,7 @@ class MemoryMap:
             getattr(MemoryMap, 'UIMAG_ADDR') + getattr(MemoryMap, 'UIMAG_SIZE')
         assert getattr(MemoryMap, 'CONFIG_SYS_INIT_SP_ADDR') >= \
             getattr(MemoryMap, 'UIMAG_ADDR') + getattr(MemoryMap, 'UIMAG_SIZE')
+
+        if kernel_entry_addr:
+            assert getattr(MemoryMap, 'RTOS_SYS_TOTAL_ADDR') + \
+                getattr(MemoryMap, 'RTOS_SYS_TOTAL_SIZE') <= kernel_entry_addr

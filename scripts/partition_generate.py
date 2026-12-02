@@ -7,57 +7,55 @@ import xml.etree.ElementTree as ET
 from xml.dom import minidom
 
 
+def align_partition_size_kb(size_kb, storage_type):
+    if storage_type == "spinor":
+        return (size_kb // 64) * 64
+    if storage_type == "spinand":
+        return (size_kb // 128) * 128
+    return size_kb
+
+
 def generate_partition_xml(partitions, output_file, storage_type, total_flash_size_kb):
-    # Calculate total size (only partitions with values are counted)
+    # Sum explicit sizes; collect partitions that need auto-sizing
     total_partition_size_kb = 0
-    last_partition_index = len(partitions) - 1
-    
-    # Calculate the sum of sizes of non-last partitions
+    auto_size_indices = []
+
     for i, partition in enumerate(partitions):
         size_str = partition["size_in_kb"]
-        if size_str.strip() != "" and i != last_partition_index:  # Non-last partitions with values
+        if size_str.strip() != "":
             try:
                 total_partition_size_kb += int(size_str)
             except ValueError:
                 pass
-    
-    # Process the last partition
-    last_partition = partitions[last_partition_index]
-    last_size_str = last_partition["size_in_kb"]
-    
-    if last_size_str.strip() == "":
-        # Automatically calculate the size of the last partition (remaining space)
+        else:
+            auto_size_indices.append(i)
+
+    if len(auto_size_indices) > 1:
+        labels = [partitions[i]["label"] for i in auto_size_indices]
+        raise ValueError(
+            f"Error: Only one partition may have an empty size, found: {labels}"
+        )
+
+    if len(auto_size_indices) == 1:
+        idx = auto_size_indices[0]
+        partition = partitions[idx]
         remaining_size = total_flash_size_kb - total_partition_size_kb
-        
-        # Check if the remaining space is valid
+
         if remaining_size <= 0:
             raise ValueError(
-                f"Error: Remaining space for last partition is {remaining_size} KB. "
-                f"Total flash size: {total_flash_size_kb} KB, "
+                f"Error: Remaining space for partition '{partition['label']}' is "
+                f"{remaining_size} KB. Total flash size: {total_flash_size_kb} KB, "
                 f"allocated: {total_partition_size_kb} KB."
             )
-        
-        # Align the size of the last partition according to the storage type
-        if storage_type == "spinor":
-            # spinor align to 64KB
-            aligned_size = (remaining_size // 64) * 64
-        elif storage_type == "spinand":
-            # spinand align to 128KB
-            aligned_size = (remaining_size // 128) * 128
-        else:
-            aligned_size = remaining_size
 
-        last_partition["size_in_kb"] = str(aligned_size)
+        aligned_size = align_partition_size_kb(remaining_size, storage_type)
+        partition["size_in_kb"] = str(aligned_size)
         total_partition_size_kb += aligned_size
-        
-        print(f"Automatically set last partition '{last_partition['label']}' size to {aligned_size} KB")
-    else:
-        try:
-            last_size = int(last_size_str)
-            total_partition_size_kb += last_size
-        except ValueError:
-            pass
-    
+
+        print(
+            f"Automatically set partition '{partition['label']}' size to {aligned_size} KB"
+        )
+
     # check total size
     if total_partition_size_kb > total_flash_size_kb:
         raise ValueError(
@@ -136,35 +134,28 @@ def parse_kconfig(kconfig_file, config_file):
             size_str = kconf.syms[f"{partition_key}_SIZE"].str_value
             label = kconf.syms[f"{partition_key}_LABEL"].str_value
 
-            # Handle null case (only the last partition is allowed to be null)
-            if i == partition_count:  # Last partition
-                if size_str.strip() == "":
-                    # The last partition is allowed to be empty, skip alignment check (will be handled in generate_partition_xml)
-                    pass
-                else:
-                    try:
-                        size_in_kb = int(size_str)
-                        # The last partition still requires an alignment check when it has a value
-                        if storage_type == "spinor" and size_in_kb % 64 != 0:
-                            raise ValueError(f"Error: {storage_type} Partition {i} size ({size_in_kb} KB) is not aligned to 64KB.")
-                        if storage_type == "spinand" and size_in_kb % 128 != 0:
-                            # 128KB alignment contains 2KB/4KB alignment
-                            raise ValueError(f"Error: {storage_type} Partition {i} size ({size_in_kb} KB) is not aligned to 128KB.")
-                    except ValueError:
-                        raise ValueError(f"Error: {partition_key}_SIZE must be an integer or empty, but got '{size_str}'")
-            else:  # Not last partition
-                if size_str.strip() == "":
-                    raise ValueError(f"Error: Non-last partition {i} ({label}) must have a size value")
+            # Empty size is allowed; generate_partition_xml fills the remaining space
+            if size_str.strip() != "":
                 try:
                     size_in_kb = int(size_str)
-                    # Non-last partitions require alignment check
                     if storage_type == "spinor" and size_in_kb % 64 != 0:
-                        raise ValueError(f"Error: {storage_type} Partition {i} size ({size_in_kb} KB) is not aligned to 64KB.")
+                        raise ValueError(
+                            f"Error: {storage_type} Partition {i} size ({size_in_kb} KB) "
+                            f"is not aligned to 64KB."
+                        )
                     if storage_type == "spinand" and size_in_kb % 128 != 0:
                         # 128KB alignment contains 2KB/4KB alignment
-                        raise ValueError(f"Error: {storage_type} Partition {i} size ({size_in_kb} KB) is not aligned to 128KB.")
-                except ValueError:
-                    raise ValueError(f"Error: {partition_key}_SIZE must be an integer, but got '{size_str}'")
+                        raise ValueError(
+                            f"Error: {storage_type} Partition {i} size ({size_in_kb} KB) "
+                            f"is not aligned to 128KB."
+                        )
+                except ValueError as e:
+                    if str(e).startswith("Error:"):
+                        raise
+                    raise ValueError(
+                        f"Error: {partition_key}_SIZE must be an integer or empty, "
+                        f"but got '{size_str}'"
+                    )
 
             partition = {
                 "label": label,

@@ -16,6 +16,12 @@
 	mute-gpio-r = <&porte 2 GPIO_ACTIVE_LOW>;
 };
 
+&{/sound_dac} {
+	dai@0 {
+		fmt = "IBIF";
+	};
+};
+
 &spi0 {
 	status = "disabled";
 	num-cs = <1>;

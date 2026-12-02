@@ -556,6 +556,16 @@
 		snps,mtl-tx-config = <&mtl_tx_setup>;
 
 		phy-mode = "rmii";
+		phy-handle = <&ethernet_phy0>;
+
+		mdio {
+			compatible = "snps,dwmac-mdio";
+			#address-cells = <1>;
+			#size-cells = <0>;
+			ethernet_phy0: ethernet-phy@0 {
+				reg = <0>;
+			};
+		};
 	};
 
 	emmc:cv-emmc@4300000 {
@@ -823,6 +833,7 @@
 
 	base {
 		compatible = "cvitek,base";
+		memory-region = <&rtos_reserved>;
 	};
 
 	sys {

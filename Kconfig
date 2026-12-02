@@ -236,14 +236,23 @@ config FASTBOOT_GENERAL
 	bool "Build SDK with general fastboot options"
 	default n
 	depends on !BUILD_FOR_DEBUG && DUAL_OS
-	select FASTBOOT if FASTBOOT_GENERAL
-	select UBOOT_SPL_CUSTOM if FASTBOOT_GENERAL
-	select BOOT_TIME_OPTIMIZATION if FASTBOOT_GENERAL
-	select OSDRV_BUILD_IN if FASTBOOT_GENERAL
+	select FASTBOOT
+	select UBOOT_SPL_CUSTOM if UBOOT_2021_10
+	select BOOT_TIME_OPTIMIZATION
+	select IMPROVE_AXI_CLK
+	select FSBL_SKIP_SRAM_LOG
+	select SKIP_RAMDISK
+	select MMC_SKIP_TUNING if STORAGE_TYPE_emmc
 	help
-		This enables general features for fastboot. If you don't know how to customize
-		your fastboot SDK, this option give you some common fastboot choices here.
-		But, if you know how to customize your fastboot configuration, please set n.
+	  One switch for the common, board-validated fastboot options, so a
+	  board defconfig only needs CONFIG_FASTBOOT_GENERAL=y. It selects:
+	    FASTBOOT, UBOOT_SPL_CUSTOM (u-boot-2021.10), BOOT_TIME_OPTIMIZATION,
+	    IMPROVE_AXI_CLK, FSBL_SKIP_SRAM_LOG, SKIP_RAMDISK,
+	    MMC_SKIP_TUNING (emmc only)
+	  and changes these defaults (still overridable in board defconfig):
+	    FSBL_LOG_LEVEL=1, KERNEL_UNCOMPRESSED, RTOS_COMPRESS_ORIG
+	  OSDRV_BUILD_IN is not selected: together with FASTBOOT it breaks the
+	  stmmac ethernet ko dependency (eth0 down).
 
 config FASTBOOT
 	bool "Fast boot"
@@ -417,6 +426,35 @@ config FSBL_SECURE_BOOT_SUPPORT
 	help
 	  "y" only build FSBL with authentication and decryption function.
 	  Still need to program eFuse to enable authentication or decryption.
+
+config FSBL_LOG_LEVEL
+	int "FSBL boot log level (0=ERROR 1=WARN 2=NOTICE 3=INFO 4=VERBOSE)"
+	range 0 4
+	default 1 if FASTBOOT_GENERAL
+	default 3
+	help
+	  Control the verbosity of the FSBL (bl2/bl31/bl32) boot log through the
+	  TF-A LOG_LEVEL mechanism. Higher value prints more:
+	    0 - ERROR   only fatal errors
+	    1 - WARNING errors and warnings (recommended for mass production)
+	    2 - NOTICE  above plus milestone lines ([BL2]/[BL31] stage tags)
+	    3 - INFO    above plus per-image load/decompress details (debug)
+	    4 - VERBOSE above plus the most detailed traces
+	  Defaults to 3 (INFO); set a lower value for mass production to reduce
+	  boot log verbosity.
+
+config FSBL_SKIP_SRAM_LOG
+	bool "Skip dumping BootROM SRAM log in FSBL (faster boot)"
+	default n
+	help
+	  The FSBL replays the BootROM SRAM log (USB/eMMC enumeration traces)
+	  over the boot UART early in platform_setup(). At 115200 baud this dump
+	  alone costs a few hundred milliseconds and is only useful for BootROM
+	  bring-up debugging. Enabling this maps to the FSBL CONFIG_AOV_REDUCE_TIME
+	  build flag, which skips print_sram_log() and other non-essential FSBL
+	  prints. Recommended for mass production / fast boot.
+
+	  Say Y to shorten the fsbl_start -> ddr_init_start stage.
 
 choice
   prompt "Select Encryption Key of ATF"
@@ -665,6 +703,7 @@ config KERNEL_SRC
 
 choice
 	prompt "Kernel Image compress algorithm"
+	default KERNEL_UNCOMPRESSED if FASTBOOT_GENERAL
 	default KERNEL_GZIP
 
 config KERNEL_GZIP
@@ -698,7 +737,8 @@ config KERNEL_UNCOMPRESSED
 	  you want. It is useful for debugging the kernel in slow simulation
 	  environments, where decompressing and moving the kernel is awfully
 	  slow. This option allows early boot code to skip the decompressor
-	  and jump right at uncompressed kernel image.
+	  and jump right at uncompressed kernel image. Under FASTBOOT_GENERAL it
+	  is preferred so SPL can skip lz4 decompress during Falcon boot.
 endchoice
 
 config KERNEL_COMPRESS
@@ -961,6 +1001,7 @@ config RTOS_BUILD_IN_FIP
 
 choice
         prompt "Rtos Image Compression Type"
+        default RTOS_COMPRESS_ORIG if FASTBOOT_GENERAL
         default RTOS_COMPRESS_LZMA if ENABLE_ALIOS
         default RTOS_COMPRESS_ORIG if ENABLE_FREERTOS
         default RTOS_COMPRESS_ORIG if ENABLE_RTT

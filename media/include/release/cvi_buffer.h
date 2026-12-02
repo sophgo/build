@@ -220,6 +220,100 @@ static inline CVI_U32 COMMON_GetVencFrameBufferSize(CVI_S32  s32Codec, CVI_U32  
 
 	return u32RetSize;
 }
+
+/*
+ * YT70: size a VPSS wrap (slice) buffer. The host builds a USER VB pool of this
+ * block size so wrap alloc/free becomes pool get/put instead of ion churn.
+ * u32LineCnt is the wrap line count, u32SliceNum the slice number; the effective
+ * height is their product. Alignment follows DEFAULT_ALIGN (64) to match the
+ * driver's chn_ctx->align, not 16.
+ */
+static inline CVI_U32 COMMON_GetSliceBufferSize(CVI_U32 u32Width, PIXEL_FORMAT_E enPixelFormat,
+		CVI_U32 u32LineCnt, CVI_U32 u32SliceNum)
+{
+	VB_CAL_CONFIG_S stCalConfig;
+	CVI_U32 u32Height = u32LineCnt * u32SliceNum;
+
+	COMMON_GetPicBufferConfig(u32Width, u32Height, enPixelFormat,
+		DATA_BITWIDTH_8, COMPRESS_MODE_NONE, DEFAULT_ALIGN, &stCalConfig);
+	return stCalConfig.u32VBSize;
+}
+
+/*
+ * YT70: size one VENC recon (reference) block for a USER VB pool.
+ * bRecRefShared selects the driver path (enc.c venc_get_vb_info):
+ *  - shared (true): one block holds the whole rec_ref_shared group carved from
+ *    vb_mode_addr[0]: page-aligned luma + chroma + SBM extra line (mirrors the
+ *    page_sel loop and comp_size_in_page calc in hal_hw_bufs.c
+ *    vc_calc_recon_carve_size, AR_MODE_OFFSET path with no +page_size), plus mv
+ *    for all dpb frames. cnt=1.
+ *  - non-shared (false): one block per frame, simple 1024-aligned luma + chroma,
+ *    mv not in pool (ion). cnt=dpb. Mirrors enc.c:605-609.
+ * u32DpbNum is the DPB size (reference frames + 1) the driver's ref-cfg dryrun
+ * produces for this channel (vc_enc_ref_vdpb.c: max_lt_cnt + max_st_cnt + 1);
+ * the caller derives it from its own gop/ref config. This helper is pure sizing
+ * math and never guesses dpb from gop mode. bSupportH265 picks the mv formula by
+ * the largest codec the project runs (H.265 CTB mv is the larger of 264/265),
+ * so 264/265 share one pool with no re-alloc on codec switch.
+ * One truth, zero waste, never short.
+ */
+static inline CVI_U32 COMMON_GetReconBufferSize(CVI_U32 u32Width, CVI_U32 u32Height,
+		CVI_U32 u32ExtraLine, CVI_BOOL bSupportH265,
+		CVI_BOOL bRecRefShared, CVI_U32 u32DpbNum)
+{
+	if (bRecRefShared) {
+		CVI_U32 u32Frm0 = ALIGN(u32Width, 64) * ALIGN(u32Height, 64);
+		CVI_U32 u32Frm1 = ALIGN(u32Width, 64) * ALIGN(u32Height / 2, 64);
+		CVI_U32 u32Stride = ALIGN(u32Width, 64);
+		CVI_U32 u32PageSizeSel = 0, u32PageSizeInBit, i;
+		CVI_U32 u32ExtraLuma, u32ExtraChroma, u32CompLuma, u32CompChroma;
+		CVI_U32 u32MvPitch, u32Mv;
+
+		for (i = 0; i < 4; i++) {
+			CVI_U32 u32Bit = i + 17; /* page 128KB..1MB */
+			CVI_U32 u32FrameSize = ALIGN(u32Frm0, (CVI_U32)1 << u32Bit) +
+					       ALIGN(u32Frm1, (CVI_U32)1 << u32Bit);
+
+			u32FrameSize *= u32DpbNum;
+			if ((u32FrameSize >> u32Bit) <= 64) {
+				u32PageSizeSel = i;
+				break;
+			}
+		}
+		u32PageSizeInBit = u32PageSizeSel + 17;
+
+		u32ExtraLuma = ALIGN(u32Stride * u32ExtraLine, (CVI_U32)1 << u32PageSizeInBit);
+		u32ExtraChroma = ALIGN(u32ExtraLuma >> 1, (CVI_U32)1 << u32PageSizeInBit);
+
+		u32CompLuma = ALIGN(u32Frm0, (CVI_U32)1 << u32PageSizeInBit);
+		if (u32DpbNum > 2) /* longterm reference doubles the luma pages */
+			u32CompLuma += u32CompLuma;
+		u32CompLuma += u32ExtraLuma;
+
+		u32CompChroma = ALIGN(u32Frm1, (CVI_U32)1 << u32PageSizeInBit);
+		if (u32DpbNum > 2)
+			u32CompChroma += u32CompChroma;
+		u32CompChroma += u32ExtraChroma;
+
+		if (bSupportH265) {
+			/* H.265 CTB mv: 96 bytes per 128-wide CTB, two CTBs aligned. */
+			u32MvPitch = ((u32Width + 127) / 128) * 96 * 2;
+			u32Mv = u32MvPitch * ((u32Height + 63) / 64);
+		} else {
+			/* H.264 MB mv: 128 bytes per 512-wide MB. */
+			u32MvPitch = ((u32Width + 511) / 512) * 128;
+			u32Mv = u32MvPitch * ((u32Height + 15) / 16);
+		}
+		return u32CompLuma + u32CompChroma + ALIGN(u32Mv, 1024) * u32DpbNum;
+	}
+
+	/* non-shared: one block per frame, 1024-aligned luma + chroma, mv in ion.
+	 * Mirrors enc.c:605-609. Caller sets cnt=dpb. */
+	CVI_U32 u32Luma = ALIGN(ALIGN(u32Width, 64) * ALIGN(u32Height, 64), 1024);
+	CVI_U32 u32Chroma = ALIGN(ALIGN(u32Width, 64) * ALIGN(u32Height / 2, 64), 1024);
+	return u32Luma + u32Chroma;
+}
+
 static inline CVI_U32 VI_GetRawBufferSize(CVI_U32 u32Width, CVI_U32 u32Height, PIXEL_FORMAT_E enPixelFormat,
 					    COMPRESS_MODE_E enCmpMode, CVI_U32 u32Align, CVI_BOOL isTile)
 {

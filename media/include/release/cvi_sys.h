@@ -218,6 +218,21 @@ CVI_S32 CVI_SYS_GetVIVPSSMode(VI_VPSS_MODE_S *pstVIVPSSMode);
 const CVI_CHAR *CVI_SYS_GetModName(MOD_ID_E id);
 
 /**
+ * @brief Set AOV mode.
+ *
+ * @param bMode(In), CVI_TRUE: AOV mode,  CVI_FALSE: normal mode.
+ * @return CVI_S32 Return CVI_SUCCESS if succeed.
+ */
+CVI_S32 CVI_SYS_SetAOVMode(CVI_BOOL bMode);
+
+/**
+ * @brief Get AOV mode.
+ *
+ * @return CVI_TRUE: AOV mode,  CVI_FALSE: normal mode
+ */
+CVI_BOOL CVI_SYS_GetAOVMode(CVI_VOID);
+
+/**
  * @brief Set modules log level.
  *
  * @param pstConf(In), log level config.
@@ -233,6 +248,55 @@ CVI_S32 CVI_LOG_SetLevelConf(LOG_LEVEL_CONF_S *pstConf);
  */
 CVI_S32 CVI_LOG_GetLevelConf(LOG_LEVEL_CONF_S *pstConf);
 
+/**
+ * @brief Register a callback for thermal frame-drop FPS changes.
+ *
+ * The callback runs in the internal thermal monitor thread and must return
+ * quickly. Do not call blocking MPI APIs from it, and never call
+ * CVI_SYS_StopThermalThread() inside it (the stop path joins this thread).
+ *
+ * @param setFPS(In), callback invoked with the target FPS, 0 restores the original
+ *        frame rate. Pass NULL to unregister; cooling is still applied without a callback.
+ */
+void CVI_SYS_RegisterThermalCallback(void (*setFPS)(int));
+
+/**
+ * @brief Start the user-space thermal frame-drop monitor thread.
+ *
+ * Only one monitor thread exists per process: calling this while it is running
+ * returns CVI_FAILURE. The thread snapshots the FPS configuration on start, so
+ * call CVI_SYS_SetThermalFpsCfg() before starting.
+ *
+ * @return CVI_S32 Return CVI_SUCCESS if succeed, CVI_FAILURE if already running
+ *         or if thread creation failed.
+ */
+CVI_S32 CVI_SYS_StartThermalThread(void);
+
+/**
+ * @brief Stop the user-space thermal frame-drop monitor thread.
+ *
+ * Blocks until the monitor thread exits and any in-flight callback returns.
+ * Safe to call after the thread has already exited; returns CVI_FAILURE if it
+ * was never started or is already stopped. Do not call from the callback.
+ *
+ * @return CVI_S32 Return CVI_SUCCESS if succeed, CVI_FAILURE if not running.
+ */
+CVI_S32 CVI_SYS_StopThermalThread(void);
+
+/**
+ * @brief Set the per-zone target FPS levels used by thermal frame drop.
+ *
+ * Values are copied and indexed by thermal zone 0..3, where zone 0 means no
+ * frame drop. Up to 4 entries are kept (larger counts are clamped); zones
+ * without a supplied value keep the built-in default (15/5/1 for zones 1..3).
+ * Call before CVI_SYS_StartThermalThread(), which snapshots the configuration.
+ *
+ * @param fps(In), FPS array indexed by thermal zone.
+ * @param count(In), number of valid entries, clamped to 4; <= 0 or NULL restores
+ *        the built-in default.
+ * @return CVI_S32 Return CVI_SUCCESS if succeed.
+ */
+CVI_S32 CVI_SYS_SetThermalFpsCfg(const int *fps, int count);
 
 #ifdef __cplusplus
 #if __cplusplus
