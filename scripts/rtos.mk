@@ -37,9 +37,9 @@ rtt-build: memory-map $(OUTPUT_DIR)/rawimages
 	$(call check-scenario-b-inputs)
 	${Q}cp -f ${CVI_BOARD_MEMMAP_H_PATH} ${RTT_C906L_PATH}/board/script/memmap/cvi_board_memmap.h
 	${Q}cp -f ${CVI_BOARD_MEMMAP_LD_PATH} ${RTT_C906L_PATH}/board/script/memmap/cvi_board_memmap.ld
-	${Q}rm -rf ${RTT_SOLUTION_PATH}/build/${RTT_SOLUTION_NAME}_${RTT_PROJECT_NAME} \
-	          ${RTT_SOLUTION_PATH}/solutions/${RTT_SOLUTION_NAME}/rtthread.elf \
-	          ${RTT_SOLUTION_PATH}/solutions/${RTT_SOLUTION_NAME}/rtthread.map
+	# SCons does not track the INCLUDE'd memmap script, so drop the build
+	# dir whenever the memory map may have moved the link address.
+	${Q}rm -rf ${RTT_SOLUTION_PATH}/build/${RTT_SOLUTION_NAME}_${RTT_PROJECT_NAME}
 	cd ${RTT_SOLUTION_PATH} && \
 		RTT_EXEC_PATH=${RTT_EXEC_PATH} bash -c "source envsetup.sh && \
 		defconfig ${RTT_SOLUTION_NAME}_${RTT_PROJECT_NAME} && build_all"

@@ -89,11 +89,11 @@
 
 
 	cv190x_cooling:cv190x_cooling {
-		clocks = <&clk CV190X_CLK_C906_0>, <&clk CV190X_CLK_A53>;
+		clocks = <&clk CV190X_CLK_C906_0>, <&clk CV190X_CLK_TPU>;
 		clock-names = "clk_cpu", "clk_tpu_axi";
 		dev-freqs = <850000000 500000000>,
-			<425000000 425000000>,
-			<425000000 333333333>;
+			<425000000 375000000>,
+			<425000000 300000000>;
 		compatible = "cvitek,cv190x-cooling";
 		#cooling-cells = <2>;
 	};
@@ -302,6 +302,11 @@
 		interrupt-parent = <&plic0>;
 	};
 
+	rtos_cmdqu {
+		interrupts = <101 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "mailbox";
+		interrupt-parent = <&plic0>;
+	};
 
 	wifisd:wifi-sd@4320000 {
 		interrupts = <38 IRQ_TYPE_LEVEL_HIGH>;
@@ -347,5 +352,6 @@
 		interrupt-names = "tempsen";
 		interrupt-parent = <&plic0>;
 	};
+
 
 };

@@ -365,7 +365,15 @@ function _call_kconfig_script()
   (
     set -e
     cd "$BUILD_PATH" || return
-    "${BUILD_PATH}/scripts/${script}.py" "$@"
+    if [ "$script" = "setconfig" ]; then
+      # External CI scripts still drive the retired little-core OSes (AliOS /
+      # FreeRTOS) through setconfig. Those Kconfig symbols are gone, so ignore
+      # unknown names and assignments that do not take instead of failing the
+      # whole build step.
+      "${BUILD_PATH}/scripts/setconfig.py" --no-check-exists --no-check-value "$@"
+    else
+      "${BUILD_PATH}/scripts/${script}.py" "$@"
+    fi
     "${BUILD_PATH}/scripts/savedefconfig.py" --out "${BUILD_PATH}/.defconfig"
   )
   ret=$?; if [ $ret -ne 0 ]; then return $ret; fi
