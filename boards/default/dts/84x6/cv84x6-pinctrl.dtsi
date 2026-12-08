@@ -698,6 +698,18 @@
 			};
 		};
 
+		/* --- PWR_ON pad: GPIO8 (mux=3) with pull-up --- */
+		pwr_on_gpio: pwr-on-gpio {
+			mux {
+				groups = "pwr_on_gpio_grp";
+				function = "pwr_on_gpio";
+			};
+			cfg {
+				pins = "PWR_ON"; // PWR_ON -> PWR_GPIO8 (mux=3)
+				bias-pull-up;
+			};
+		};
+
 		/* --- PWR domain I2C --- */
 		pwr_iic_default: pwr-iic-default {
 			mux {

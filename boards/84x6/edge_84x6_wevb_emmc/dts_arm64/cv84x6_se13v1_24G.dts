@@ -295,3 +295,18 @@
 		line-name = "WWAN_PWRKEY";
 	};
 };
+
+/* PWR_ON -> PWR_GPIO8 with pull-up, driven high */
+&rtc_gpio {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwr_on_gpio>;
+};
+
+&portrtc {
+	pwr_on_hog {
+		gpio-hog;
+		gpios = <8 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "PWR_ON";
+	};
+};
