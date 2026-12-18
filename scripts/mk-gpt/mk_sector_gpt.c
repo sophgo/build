@@ -129,7 +129,7 @@ static void init_gpt(uint64_t total_sectors)
 	current_lba = 8192;
 }
 
-static void write_partition(int fd, xmlNodePtr xml_node)
+static int write_partition(int fd, xmlNodePtr xml_node)
 {
 	//PARTITION_BASIC_DATA_GUID
 	const struct guid_t type = { 0xEBD0A0A2, 0xB9E5, 0x4433, 0x87, 0xC0,
@@ -159,6 +159,12 @@ static void write_partition(int fd, xmlNodePtr xml_node)
 		xmlFree(prop);
 	}
 	end = start + size - 1;
+	if (size == 0 || end > pheader.last_usable_lba) {
+		fprintf(stderr, "partition out of usable range: start=%lu size=%lu last_usable=%lu\n",
+			(unsigned long)start, (unsigned long)size,
+			(unsigned long)pheader.last_usable_lba);
+		return -1;
+	}
 	memcpy(&entries[current_part].part_type_guid, &type, 16);
 	uuid_generate(uuid);
 	uuid2guid(&entries[current_part].unique_part_guid, uuid);
@@ -178,6 +184,7 @@ static void write_partition(int fd, xmlNodePtr xml_node)
 	}
 	current_part++;
 	current_lba = end + 1;
+	return 0;
 }
 
 static void save_gpt(int fd)
@@ -265,14 +272,16 @@ int main(int argc, char **argv)
 	xml_node = xml_node->xmlChildrenNode;
 	while (xml_node != NULL) {
 		if (xml_node->type == XML_ELEMENT_NODE) {
-			if (strcmp("partition", (char *)xml_node->name) == 0)
-				write_partition(fd, xml_node);
-			else
+			if (strcmp("partition", (char *)xml_node->name) == 0) {
+				if (write_partition(fd, xml_node) != 0)
+					goto RETURN;
+			} else
 				printf("unknown node %s\n", xml_node->name);
 		}
 		xml_node = xml_node->next;
 	}
 	save_gpt(fd);
+	ret = 0;
 RETURN:
 	if (xml_doc != NULL)
 		xmlFreeDoc(xml_doc);

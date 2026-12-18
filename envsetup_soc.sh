@@ -1280,7 +1280,7 @@ function rebuild_sdcard_package()
 	fi
 
 	pushd "$SCRIPTS_DIR" || { popd; return 1; }
-	if [ ! -e ./mk_gpt ] || { [ "$fmt" = sector ] && [ ! -e ./mk_sector_gpt ]; }; then
+	if [ ! -e ./mk_gpt ] || { [ "$fmt" = sector ] && { [ ! -e ./mk_sector_gpt ] || [ ! -e ./update_gpt.aarch64 ]; }; }; then
 		pushd mk-gpt || { popd; popd; return 1; }
 		make || { popd; popd; popd; return 1; }
 		popd || { popd; popd; return 1; }
@@ -1288,7 +1288,7 @@ function rebuild_sdcard_package()
 
 	if [ "$fmt" = sector ]; then
 		make_script=bm_make_package_sectors.sh
-		sdcard_scripts=(local_update.sh update_partition_gpt.sh update_gpt check_partition_start_sector.sh)
+		sdcard_scripts=(local_update.sh update_partition_gpt.sh update_gpt.aarch64 check_partition_start_sector.sh shrink_data_fs.sh)
 	else
 		make_script=bm_make_package.sh
 		sdcard_scripts=(local_update.sh)
@@ -1318,6 +1318,10 @@ function rebuild_sdcard_package()
 			echo "warning: missing script $s in $SCRIPTS_DIR" >&2
 		fi
 	done
+	if [ -f ./update_gpt.aarch64 ]; then
+		mv -f ./update_gpt.aarch64 ./update_gpt
+		chmod +x ./update_gpt
+	fi
 	if ! write_ota_chip_file .; then
 		popd
 		popd
@@ -1368,7 +1372,7 @@ function build_update()
 	_cleanup_stale_mounts "${OUTPUT_DIR}/package_edge/${UPDATE_TYPE}" "${OUTPUT_DIR}/package_edge"
 
 	pushd $SCRIPTS_DIR/
-	if [ ! -e ./mk_gpt ] || [ ! -e ./mk_sector_gpt ]; then
+	if [ ! -e ./mk_gpt ] || [ ! -e ./mk_sector_gpt ] || [ ! -e ./update_gpt.aarch64 ]; then
 		pushd mk-gpt
 		make
 		popd
@@ -1385,8 +1389,9 @@ function build_update()
 	cp $SCRIPTS_DIR/local_update.sh .
 	cp $SCRIPTS_DIR/ota_update.sh .
 	cp $SCRIPTS_DIR/update_partition_gpt.sh .
-	cp $SCRIPTS_DIR/update_gpt .
+	cp $SCRIPTS_DIR/update_gpt.aarch64 ./update_gpt
 	cp $SCRIPTS_DIR/check_partition_start_sector.sh .
+	cp $SCRIPTS_DIR/shrink_data_fs.sh .
 	write_ota_chip_file . || { popd; return 1; }
 	md5sum * > md5.txt
 	popd

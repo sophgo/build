@@ -9,8 +9,14 @@ TIMESTAMP=$(date +%Y%m%d_%H%M%S)
 get_total_sectors_from_disk() {
     local disk_device=$1
     local total_sectors
-    
-    total_sectors=$(sudo fdisk -l "$disk_device" | grep "^Disk $disk_device" | awk '{print $7}' | sed 's/,//g')
+    local disk_name
+
+    disk_name=$(basename "$disk_device")
+    if [ -r "/sys/block/${disk_name}/size" ]; then
+        total_sectors=$(cat "/sys/block/${disk_name}/size")
+    else
+        total_sectors=$(sudo fdisk -l "$disk_device" | grep "^Disk $disk_device" | awk '{print $7}' | sed 's/,//g')
+    fi
     
     if [[ -z "$total_sectors" ]] || ! [[ "$total_sectors" =~ ^[0-9]+$ ]]; then
         echo "Error: Cannot get valid total sectors for disk '$disk_device'" >&2
@@ -35,10 +41,16 @@ calculate_data_partition_size() {
         fi
     done < <(grep '<partition' "$xml_file")
     
-    local data_size=$((disk_total_sectors - previous_partitions_size))
+    local data_size=$((disk_total_sectors - previous_partitions_size - 33))
+    local data_end=$((previous_partitions_size + data_size - 1))
+    local last_usable=$((disk_total_sectors - 34))
     
     if [[ $data_size -le 0 ]]; then
         echo "Error: Calculated DATA partition size is invalid: $data_size" >&2
+        return 1
+    fi
+    if [[ $data_end -gt $last_usable ]]; then
+        echo "Error: DATA end sector $data_end exceeds last usable sector $last_usable" >&2
         return 1
     fi
     
@@ -126,10 +138,15 @@ main() {
     rm -rf gpt.gz
 
     echo "Creating new GPT partition with $NEW_PARTITION_XML..."
-    if ! ./update_gpt -p "$NEW_PARTITION_XML" -d gpt; then
-      exit_code=$?
+    if [ ! -x ./update_gpt ]; then
+        echo "Error: update_gpt tool not found"
+        exit 1
     fi
-    echo "update_gpt with exit code: $exit_code" >&2
+    ./update_gpt -p "$NEW_PARTITION_XML" -d gpt
+    if [ ! -f gpt ] || [ "$(stat -c %s gpt)" -ne 17408 ]; then
+        echo "Error: Failed to create primary gpt file"
+        exit 1
+    fi
     gzip gpt
 
     if [ -f "gpt.gz" ]; then

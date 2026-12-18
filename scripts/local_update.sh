@@ -25,6 +25,7 @@ echo ">>>>>start upgrade app package..."
 
 CHECK_SCRIPT="./check_partition_start_sector.sh"
 UPDATE_GPT_SCRIPT="./update_partition_gpt.sh"
+SHRINK_SCRIPT="./shrink_data_fs.sh"
 IGNORE_MD5_FILES=("md5.txt" "ota_versino.txt")
 basepath=$(cd `dirname $0`; pwd)
 echo $basepath
@@ -129,6 +130,16 @@ else
             exit 1
         fi
         md5sum * > md5.txt
+        if [ ! -x "$SHRINK_SCRIPT" ]; then
+            echo "ERROR: $SHRINK_SCRIPT not found! OTA update aborted." >&2
+            exit 1
+        fi
+        if bash "$SHRINK_SCRIPT" "$1"; then
+            echo "✓ DATA filesystem shrink check passed."
+        else
+            echo "ERROR: DATA filesystem shrink failed! OTA update aborted." >&2
+            exit 1
+        fi
     fi
     echo ">>>>>upgrade package starting..."
     dd if=/dev/zero of=/dev/mmcblk0p3 bs=512 count=1
