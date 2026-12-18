@@ -28,8 +28,21 @@ UPDATE_GPT_SCRIPT="./update_partition_gpt.sh"
 SHRINK_SCRIPT="./shrink_data_fs.sh"
 IGNORE_MD5_FILES=("md5.txt" "ota_versino.txt")
 basepath=$(cd `dirname $0`; pwd)
+if [ -n "${OTA_HOME:-}" ]; then
+	basepath="$OTA_HOME"
+fi
 echo $basepath
 cd $basepath
+trap '' HUP
+trap '' PIPE
+case "$basepath" in
+	/data|/data/*)
+		if [ "$(cd "$(dirname "$0")"; pwd)" = "$basepath" ]; then
+			cp "$basepath/$(basename "$0")" /dev/shm/local_update.sh
+			exec env OTA_HOME="$basepath" bash /dev/shm/local_update.sh "$@"
+		fi
+		;;
+esac
 
 read_hw_chip() {
         local val=""
@@ -134,9 +147,12 @@ else
             echo "ERROR: $SHRINK_SCRIPT not found! OTA update aborted." >&2
             exit 1
         fi
-        if bash "$SHRINK_SCRIPT" "$1"; then
+        cd /
+        if bash "$basepath/$(basename "$SHRINK_SCRIPT")" "$1"; then
+            cd "$basepath"
             echo "✓ DATA filesystem shrink check passed."
         else
+            cd "$basepath"
             echo "ERROR: DATA filesystem shrink failed! OTA update aborted." >&2
             exit 1
         fi

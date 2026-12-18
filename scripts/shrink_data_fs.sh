@@ -1,5 +1,8 @@
 #!/bin/bash
 
+trap '' HUP
+trap '' PIPE
+
 DATA_DEV="/dev/mmcblk0p6"
 DATA_MOUNT="/data"
 IGNORE_MD5_FILES=("md5.txt" "ota_versino.txt")
@@ -46,11 +49,56 @@ new_kb=$((new_fs_bytes / 1024))
 echo "shrink DATA filesystem to ${new_kb}K before reclaiming backup GPT sectors..."
 cd /
 systemctl stop docker >/dev/null 2>&1 || true
-fuser -mk "$DATA_DEV" >/dev/null 2>&1 || true
-fuser -mk "$DATA_DEV" >/dev/null 2>&1 || true
+
+protect_chain=" "
+p=$$
+found=0
+while [ -n "$p" ] && [ "$p" -gt 0 ] 2>/dev/null; do
+    protect_chain="$protect_chain$p "
+    cmdline=$(tr '\0' ' ' < /proc/$p/cmdline 2>/dev/null)
+    case "$cmdline" in
+        *local_update.sh*) found=1; break ;;
+    esac
+    p=$(awk '{print $4}' /proc/$p/stat 2>/dev/null)
+done
+if [ "$found" != "1" ]; then
+    protect_chain=" $$ "
+fi
+
+stop_holders() {
+    local victims="" pid cmdline
+    for pid in $(fuser -m "$DATA_DEV" 2>/dev/null | sed 's/^[^:]*://' | sed 's/[^0-9]/ /g'); do
+        [ -z "$pid" ] && continue
+        [ "$pid" = "$$" ] && continue
+        case "$protect_chain" in
+            *" $pid "*) continue ;;
+        esac
+        victims="$victims $pid"
+    done
+    [ -z "$victims" ] && return 1
+    for pid in $victims; do
+        cmdline=$(tr '\0' ' ' < /proc/$pid/cmdline 2>/dev/null)
+        echo "stopping process holding $DATA_DEV: $pid ${cmdline}"
+    done
+    kill -9 $victims 2>/dev/null || true
+    sleep 1
+    return 0
+}
+
+for round in 1 2 3; do
+    stop_holders || break
+done
+
+for round in 1 2 3; do
+    fuser -m "$DATA_DEV" >/dev/null 2>&1 || break
+    sleep 1
+done
+
 umount "$DATA_DEV" || umount -f "$DATA_DEV" || true
 if grep -q "$DATA_DEV" /proc/mounts; then
     echo "ERROR: umount $DATA_DEV failed!" >&2
+    echo "processes still holding it:"
+    fuser -m "$DATA_DEV" 2>&1 >&2 || true
     mount "$DATA_DEV" "$DATA_MOUNT" >/dev/null 2>&1 || true
     exit 1
 fi
