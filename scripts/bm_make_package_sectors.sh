@@ -39,6 +39,10 @@ MOUNT_DIR=tmp
 OTA_PATH='/$ota_path/'
 ERASE_PARTITION=false
 
+WDT_PET_ADDR=0x2700000c
+WDT_PET_VAL=0x76
+WDT_PET_CMD="mw.l ${WDT_PET_ADDR} ${WDT_PET_VAL}"
+
 SOURCE_FILES_PATH=
 
 EXT4_MKFS_OPTS="-O none,has_journal,extent,huge_file,flex_bg,dir_nlink,extra_isize,sparse_super,resize_inode,filetype -E resize=128G"
@@ -149,6 +153,29 @@ function script_update()
 	echo "$@" >> ${CURRENT_SCRIPT}
 }
 
+function gen_error_stop()
+{
+	local msg="$1"
+
+	script_update "led status off"
+	script_update "led error off"
+	if [ "${LOAD_COMMAND}" = tftp ]; then
+		script_update "echo \"ERROR: ${msg}\""
+		script_update "echo \"ERROR: will auto reset\""
+		script_update "reset"
+		script_update "fi;"
+		return
+	fi
+	script_update "if test -n \$load_partition; then"
+	script_update "echo \"ERROR: ${msg}\""
+	script_update "echo \"ERROR: will reset to retry ota\""
+	script_update "reset"
+	script_update "else"
+	script_update "while true; do; echo \"ERROR: ${msg}\"; sleep 0.5; done;"
+	script_update "fi;"
+	script_update "fi;"
+}
+
 function get_current_path()
 {
 	echo $(cd "$(dirname "$1")" && pwd)
@@ -244,28 +271,19 @@ function compress_and_update_partition_script()
 		mv $filename.gz.head $filename.gz
 	fi
 
+	script_update "${WDT_PET_CMD}"
 	script_update "${LOAD_COMMAND} ${IN_ADDR} ${OTA_PATH}$(basename ${filename}.gz)"
 	script_update "if test \$? -ne 0; then"
-	script_update "led status off"
-	script_update "led error off"
-	if [ "${LOAD_COMMAND}" = tftp ]; then
-		script_update "while true; do; echo \"ERROR: load package failed\"; echo \"ERROR: will auto reset \"; reset; sleep 0.5; done; fi;"
-	else
-		script_update "while true; do; echo \"ERROR: load package failed\"; sleep 0.5; done; fi;"
-	fi
+	gen_error_stop "load package failed"
 	script_update "echo"
 	script_update ""
+	script_update "${WDT_PET_CMD}"
 	script_update "unzip ${IN_ADDR} ${OUT_ADDR} ${hex_bytes}"
 	script_update "if test \$? -ne 0; then"
-	script_update "led status off"
-	script_update "led error off"
-	if [ "${LOAD_COMMAND}" = tftp ]; then
-		script_update "while true; do; echo \"ERROR: load package failed\"; echo \"ERROR: will auto reset \"; reset; sleep 0.5; done; fi;"
-	else
-		script_update "while true; do; echo \"ERROR: load package failed\"; sleep 0.5; done; fi;"
-	fi
+	gen_error_stop "unzip package failed"
 	script_update "echo"
 	script_update ""
+	script_update "${WDT_PET_CMD}"
 	if [ "${KERNEL_BOOT_TYPE}" == "nvme" ]; then
 		script_update "nvme write ${OUT_ADDR} ${hex_disk_offset} ${hex_size}"
 	elif [ "${KERNEL_BOOT_TYPE}" == "sata" ]; then
@@ -274,9 +292,7 @@ function compress_and_update_partition_script()
 		script_update "mmc write ${OUT_ADDR} ${hex_disk_offset} ${hex_size}"
 	fi
 	script_update "if test \$? -ne 0; then"
-	script_update "led status off"
-	script_update "led error off"
-	script_update "while true; do; echo \"ERROR: ${KERNEL_BOOT_TYPE} write failed\"; sleep 0.5; done; fi;"
+	gen_error_stop "${KERNEL_BOOT_TYPE} write failed"
 	script_update "echo"
 	script_update ""
 }
@@ -345,6 +361,9 @@ function create_top_script()
 	script_update ""
 	script_update "if test -n \$load_partition; then setenv distro_bootpart \$load_partition; setenv reset_after 1; fi;"
 	script_update ""
+	script_update "if test -n \$load_partition; then wdt_feed 0; fi;"
+	script_update "${WDT_PET_CMD}"
+	script_update ""
 	script_update "echo update fip flash"
 	script_update "${LOAD_COMMAND} ${SCRIPT_ADDR} ${OTA_PATH}$(basename ${FIPCMD_SCRIPT} .cmd).scr"
 	if [ "${UPTYPE}" != usb ]; then
@@ -397,9 +416,7 @@ function create_spif_script()
 		script_update "if test \$? -eq 0; then"
 		script_update "sf probe"
 		script_update "if test \$? -ne 0; then"
-		script_update "led status off"
-		script_update "led error off"
-		script_update "while true; do; echo \"ERROR: SPI flash not exist\"; sleep 0.5; done; fi;"
+		gen_error_stop "SPI flash not exist"
 		script_update "print chip_type"
 		script_update "if test \"\$chip_type\" = \"bm1684\"; then sf update ${IN_ADDR_B} 0x0 0x200000; else sf update ${IN_ADDR} 0x0 0x200000; fi"
 		script_update "else"
@@ -433,20 +450,21 @@ function create_fip_script()
 			script_update "mmc dev 0"
 			script_update "mmc dev 0 1"
 			script_update "if test \$? -ne 0; then"
-			script_update "led status off"
-			script_update "led error off"
-			script_update "while true; do; echo \"ERROR: switch to mmc0(part1) fail\"; sleep 0.5; done; fi;"
+			gen_error_stop "switch to mmc0(part1) fail"
 			script_update ""
+			script_update "${WDT_PET_CMD}"
 			script_update "mmc write ${IN_ADDR} 0x0 0x800"
+			script_update "${WDT_PET_CMD}"
 			script_update "mmc write ${IN_ADDR} 0x800 0x800"
+			script_update "${WDT_PET_CMD}"
 		elif [ "${STORAGE_TYPE}" == "spinor" ]; then
 			script_update "sf probe"
 			script_update "if test \$? -ne 0; then"
-			script_update "led status off"
-			script_update "led error off"
-			script_update "while true; do; echo \"ERROR: probe spinor fail\"; sleep 0.5; done; fi;"
+			gen_error_stop "probe spinor fail"
 			script_update ""
+			script_update "${WDT_PET_CMD}"
 			script_update "sf update ${IN_ADDR} 0x0 0x100000"
+			script_update "${WDT_PET_CMD}"
 		fi
 		script_update ""
 		script_update "else"
@@ -473,9 +491,7 @@ function create_emmc_script()
 	script_update ""
 	script_update "mmc dev $EMMC_DEV_NUM"
 	script_update "if test \$? -ne 0; then"
-	script_update "led status off"
-	script_update "led error off"
-	script_update "while true; do; echo \"ERROR: eMMC not exist\"; sleep 0.5; done; fi;"
+	gen_error_stop "eMMC not exist"
 	script_update ""
 	if [  ERASE_PARTITION = true ]; then
 		script_update "echo erase mmc chip"
@@ -494,9 +510,7 @@ function create_nvme_script()
 	script_update "pci e"
 	script_update "nvme scan"
 	script_update "if test \$? -ne 0; then"
-	script_update "led status off"
-	script_update "led error off"
-	script_update "while true; do; echo \"ERROR: nvme not exist\"; sleep 0.5; done; fi;"
+	gen_error_stop "nvme not exist"
 	script_update ""
 }
 
@@ -509,9 +523,7 @@ function create_sata_script()
 	script_update ""
 	script_update "scsi scan"
 	script_update "if test \$? -ne 0; then"
-	script_update "led status off"
-	script_update "led error off"
-	script_update "while true; do; echo \"ERROR: sata not exist\"; sleep 0.5; done; fi;"
+	gen_error_stop "sata not exist"
 	script_update ""
 }
 
