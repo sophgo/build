@@ -787,7 +787,7 @@ function build_edge_package(){
   else
     cp ${TOP_DIR}/ubuntu/bootloader-arm64/scripts/ota_update_88a2.sh ${TOP_DIR}/build/scripts/ota_update.sh
   fi
-  build_package
+  build_package || { ret=$?; echo "Error: build_package failed with exit code $ret"; return $ret; }
 }
 
 function build_edge_all(){
@@ -1388,12 +1388,17 @@ function build_update()
 		return 1
 	fi
 	echo packing update image...
+	local pack_ret=0
 	if grep -q '^CONFIG_AB_PARTITION=y' "${TOP_DIR}"/build/.config; then
-		./bm_make_package_sectors.sh $UPDATE_TYPE ./partition32G_sector_ab.xml "$OUTPUT_DIR"/package_edge
+		./bm_make_package_sectors.sh $UPDATE_TYPE ./partition32G_sector_ab.xml "$OUTPUT_DIR"/package_edge || pack_ret=$?
 	else
-		./bm_make_package_sectors.sh $UPDATE_TYPE ./partition32G_sector.xml "$OUTPUT_DIR"/package_edge
+		./bm_make_package_sectors.sh $UPDATE_TYPE ./partition32G_sector.xml "$OUTPUT_DIR"/package_edge || pack_ret=$?
 	fi
 	popd
+	if [ "$pack_ret" -ne 0 ]; then
+		echo "error: build_update $1 failed" >&2
+		return 1
+	fi
 
 	pushd $OUTPUT_DIR/package_edge/$1
 	cp $SCRIPTS_DIR/local_update.sh .
@@ -1537,12 +1542,12 @@ function build_package()
 
     _cleanup_stale_mounts "${OUTPUT_DIR}/package_edge" "${PACKAGE_OUTPUT_DIR}"
     pushd $PACKAGE_OUTPUT_DIR
-    build_update sdcard
-    tar -zcf sdcard.tgz sdcard
-    build_update usb
-    tar -zcf usb.tgz usb
-    build_update tftp
-    tar -zcf tftp.tgz tftp
+    build_update sdcard || { echo "error: build_update sdcard failed" >&2; popd; return 1; }
+    tar -zcf sdcard.tgz sdcard || { echo "error: pack sdcard.tgz failed" >&2; popd; return 1; }
+    build_update usb || { echo "error: build_update usb failed" >&2; popd; return 1; }
+    tar -zcf usb.tgz usb || { echo "error: pack usb.tgz failed" >&2; popd; return 1; }
+    build_update tftp || { echo "error: build_update tftp failed" >&2; popd; return 1; }
+    tar -zcf tftp.tgz tftp || { echo "error: pack tftp.tgz failed" >&2; popd; return 1; }
     popd
 }
 
