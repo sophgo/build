@@ -1288,7 +1288,7 @@ function rebuild_sdcard_package()
 
 	if [ "$fmt" = sector ]; then
 		make_script=bm_make_package_sectors.sh
-		sdcard_scripts=(local_update.sh update_partition_gpt.sh update_gpt.aarch64 check_partition_start_sector.sh shrink_data_fs.sh)
+		sdcard_scripts=(local_update.sh update_partition_gpt.sh update_gpt.aarch64 check_partition_start_sector.sh check_package_completeness.sh shrink_data_fs.sh)
 	else
 		make_script=bm_make_package.sh
 		sdcard_scripts=(local_update.sh)
@@ -1391,6 +1391,7 @@ function build_update()
 	cp $SCRIPTS_DIR/update_partition_gpt.sh .
 	cp $SCRIPTS_DIR/update_gpt.aarch64 ./update_gpt
 	cp $SCRIPTS_DIR/check_partition_start_sector.sh .
+	cp $SCRIPTS_DIR/check_package_completeness.sh .
 	cp $SCRIPTS_DIR/shrink_data_fs.sh .
 	write_ota_chip_file . || { popd; return 1; }
 	md5sum * > md5.txt

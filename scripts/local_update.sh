@@ -24,6 +24,7 @@ fi
 echo ">>>>>start upgrade app package..."
 
 CHECK_SCRIPT="./check_partition_start_sector.sh"
+COMPLETE_SCRIPT="./check_package_completeness.sh"
 UPDATE_GPT_SCRIPT="./update_partition_gpt.sh"
 SHRINK_SCRIPT="./shrink_data_fs.sh"
 IGNORE_MD5_FILES=("md5.txt" "ota_versino.txt")
@@ -127,6 +128,19 @@ if [ $ret -ne 0 ] && [ -n "$FAILED_LINES" ]; then
     exit 1
 else
     echo ">>>>> md5 check passed."
+    echo ">>>>> package completeness check ..."
+    if [ ! -f "$COMPLETE_SCRIPT" ]; then
+        echo "ERROR: $COMPLETE_SCRIPT not found! OTA update aborted." >&2
+        echo "update failed"
+        exit 1
+    fi
+    if bash "$COMPLETE_SCRIPT" "$1"; then
+        echo "✓ Package completeness check passed."
+    else
+        echo "ERROR: Package completeness check failed! OTA update aborted." >&2
+        echo "update failed"
+        exit 1
+    fi
     if [ "$skip_partition_ops" = true ]; then
         echo ">>>>> skip partition check/update/md5 regenerate by optional arg."
     else
