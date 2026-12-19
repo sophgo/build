@@ -1284,6 +1284,12 @@ function rebuild_sdcard_package()
 		pushd mk-gpt || { popd; popd; return 1; }
 		make || { popd; popd; popd; return 1; }
 		popd || { popd; popd; return 1; }
+		if [ ! -e ./mk_gpt ] || { [ "$fmt" = sector ] && { [ ! -e ./mk_sector_gpt ] || [ ! -e ./update_gpt.aarch64 ]; }; }; then
+			echo "error: mk-gpt tools are still missing after make" >&2
+			popd
+			popd
+			return 1
+		fi
 	fi
 
 	if [ "$fmt" = sector ]; then
@@ -1374,8 +1380,12 @@ function build_update()
 	pushd $SCRIPTS_DIR/
 	if [ ! -e ./mk_gpt ] || [ ! -e ./mk_sector_gpt ] || [ ! -e ./update_gpt.aarch64 ]; then
 		pushd mk-gpt
-		make
+		make || { popd; return 1; }
 		popd
+	fi
+	if [ ! -e ./mk_gpt ] || [ ! -e ./mk_sector_gpt ] || [ ! -e ./update_gpt.aarch64 ]; then
+		echo "error: mk-gpt tools are still missing after make" >&2
+		return 1
 	fi
 	echo packing update image...
 	if grep -q '^CONFIG_AB_PARTITION=y' "${TOP_DIR}"/build/.config; then
