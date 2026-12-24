@@ -46,9 +46,105 @@ esac
 new_part_sectors=$((last_usable - data_start + 1))
 new_fs_bytes=$((new_part_sectors * 512 / block_size * block_size))
 new_kb=$((new_fs_bytes / 1024))
+
+OTA_UNIT="sophon-local-ota.service"
+OTA_LOGFILE="${OTA_LOGFILE:-/var/log/local_update.log}"
+OTA_STATUS="${OTA_STATUS:-/dev/shm/local_ota_shrink.status}"
+
+if [ "${SHRINK_DETACHED:-}" != "1" ] && [ -d /run/systemd/system ] && command -v systemd-run >/dev/null 2>&1; then
+    ota_script=""
+    ota_args=()
+    p=$PPID
+    while [ -n "$p" ] && [ "$p" -gt 0 ] 2>/dev/null; do
+        mapfile -d '' -t ota_argv < /proc/$p/cmdline 2>/dev/null || ota_argv=()
+        for ((i = 0; i < ${#ota_argv[@]}; i++)); do
+            case "${ota_argv[$i]}" in
+                *local_update.sh)
+                    ota_script="${ota_argv[$i]}"
+                    ota_args=("${ota_argv[@]:$((i + 1))}")
+                    break 2
+                    ;;
+            esac
+        done
+        p=$(awk '{print $4}' /proc/$p/stat 2>/dev/null)
+    done
+
+    if [ -n "$ota_script" ]; then
+        case "$ota_script" in
+            /*) ;;
+            *) ota_script="$basepath/$ota_script" ;;
+        esac
+        if [ -f "$ota_script" ]; then
+            if ! [ "$ota_script" -ef /dev/shm/local_update.sh ]; then
+                cp "$ota_script" /dev/shm/local_update.sh
+            fi
+            ota_script="/dev/shm/local_update.sh"
+        else
+            ota_script=""
+        fi
+    fi
+
+    if ! mkdir -p "$(dirname "$OTA_LOGFILE")" 2>/dev/null || ! : >>"$OTA_LOGFILE" 2>/dev/null; then
+        OTA_LOGFILE="/dev/shm/local_update.log"
+    fi
+    : >"$OTA_LOGFILE"
+    rm -f "$OTA_STATUS"
+    systemctl stop "$OTA_UNIT" >/dev/null 2>&1 || true
+    systemctl reset-failed "$OTA_UNIT" >/dev/null 2>&1 || true
+
+    if [ -n "$ota_script" ]; then
+        detach_cmd=(/bin/bash "$ota_script" "${ota_args[@]}")
+    else
+        if [ ! -f /dev/shm/shrink_data_fs.sh ]; then
+            cp "$basepath/shrink_data_fs.sh" /dev/shm/shrink_data_fs.sh 2>/dev/null || cp "$0" /dev/shm/shrink_data_fs.sh
+        fi
+        detach_cmd=(/bin/bash /dev/shm/shrink_data_fs.sh "$md5_file")
+    fi
+
+    cd /
+    if systemd-run --unit="$OTA_UNIT" --collect \
+        --property=WorkingDirectory=/ \
+        --setenv=SHRINK_DETACHED=1 \
+        --setenv=OTA_DETACHED_SHRINK=1 \
+        --setenv=OTA_HOME="$basepath" \
+        --setenv=SHRINK_BASEPATH="$basepath" \
+        --setenv=OTA_LOGFILE="$OTA_LOGFILE" \
+        --setenv=OTA_STATUS="$OTA_STATUS" \
+        -- "${detach_cmd[@]}" >/dev/null 2>&1; then
+        echo "OTA detached to $OTA_UNIT, log file: $OTA_LOGFILE"
+        exec </dev/null
+        shown=0
+        while systemctl is-active --quiet "$OTA_UNIT"; do
+            total=$(wc -l < "$OTA_LOGFILE" 2>/dev/null || echo 0)
+            if [ "$total" -gt "$shown" ]; then
+                tail -n +"$((shown + 1))" "$OTA_LOGFILE"
+                shown=$total
+            fi
+            sleep 1
+        done
+        total=$(wc -l < "$OTA_LOGFILE" 2>/dev/null || echo 0)
+        if [ "$total" -gt "$shown" ]; then
+            tail -n +"$((shown + 1))" "$OTA_LOGFILE"
+        fi
+        if [ -f "$OTA_STATUS" ]; then
+            rc=$(cat "$OTA_STATUS")
+        else
+            rc=1
+        fi
+        rm -f "$OTA_STATUS"
+        exit "${rc:-1}"
+    fi
+    echo "WARNING: cannot start $OTA_UNIT, continue shrinking in the foreground."
+fi
+
+if [ "${SHRINK_DETACHED:-}" = "1" ]; then
+    exec >>"$OTA_LOGFILE" 2>&1
+    trap 'echo $? > "$OTA_STATUS"' EXIT
+fi
+
 echo "shrink DATA filesystem to ${new_kb}K before reclaiming backup GPT sectors..."
 cd /
-systemctl stop docker >/dev/null 2>&1 || true
+systemctl stop docker.socket docker >/dev/null 2>&1 || true
 
 protect_chain=" "
 p=$$
@@ -89,8 +185,9 @@ for round in 1 2 3; do
     stop_holders || break
 done
 
-for round in 1 2 3; do
+for round in 1 2 3 4 5; do
     fuser -m "$DATA_DEV" >/dev/null 2>&1 || break
+    stop_holders || true
     sleep 1
 done
 
@@ -98,6 +195,9 @@ umount "$DATA_DEV" || umount -f "$DATA_DEV" || true
 if grep -q "$DATA_DEV" /proc/mounts; then
     echo "ERROR: umount $DATA_DEV failed!" >&2
     echo "processes still holding it:"
+    for pid in $(fuser -m "$DATA_DEV" 2>/dev/null | sed 's/^[^:]*://' | sed 's/[^0-9]/ /g'); do
+        echo "$pid $(tr '\0' ' ' < /proc/$pid/cmdline 2>/dev/null)" >&2
+    done
     fuser -m "$DATA_DEV" 2>&1 >&2 || true
     mount "$DATA_DEV" "$DATA_MOUNT" >/dev/null 2>&1 || true
     exit 1

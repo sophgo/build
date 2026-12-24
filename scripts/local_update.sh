@@ -21,6 +21,13 @@ if [ $# -lt 1  ] ; then
         exit 1
 fi
 
+if [ "${OTA_DETACHED_SHRINK:-}" = "1" ]; then
+    OTA_LOGFILE="${OTA_LOGFILE:-/var/log/local_update.log}"
+    OTA_STATUS="${OTA_STATUS:-/dev/shm/local_ota_shrink.status}"
+    exec >>"$OTA_LOGFILE" 2>&1
+    trap 'echo $? > "$OTA_STATUS"' EXIT
+fi
+
 echo ">>>>>start upgrade app package..."
 
 CHECK_SCRIPT="./check_partition_start_sector.sh"
@@ -44,6 +51,38 @@ case "$basepath" in
 		fi
 		;;
 esac
+
+if [ "${OTA_DETACHED_SHRINK:-}" = "1" ]; then
+    count=$#
+    rootpath="/data/ota"
+    cd /
+    if [ ! -x "$basepath/$(basename "$SHRINK_SCRIPT")" ]; then
+        echo "ERROR: $SHRINK_SCRIPT not found! OTA update aborted." >&2
+        echo "update failed"
+        exit 1
+    fi
+    if bash "$basepath/$(basename "$SHRINK_SCRIPT")" "$1"; then
+        cd "$basepath"
+        echo "✓ DATA filesystem shrink check passed."
+    else
+        cd "$basepath" 2>/dev/null || true
+        echo "ERROR: DATA filesystem shrink failed! OTA update aborted." >&2
+        exit 1
+    fi
+    echo ">>>>>upgrade package starting..."
+    dd if=/dev/zero of=/dev/mmcblk0p3 bs=512 count=1
+    if [ $# -ge 3 ] && [ -n "$3" ]; then
+        echo -e "boot-recovery\n/DATA/ota\n$3" > /dev/mmcblk0p3
+    else
+        echo -e "boot-recovery\n/DATA/ota" > /dev/mmcblk0p3
+    fi
+    echo "update success"
+    sync
+    touch /dev/shm/local_ota_detached_done
+    echo 0 > "$OTA_STATUS"
+    reboot
+    exit 0
+fi
 
 read_hw_chip() {
         local val=""
@@ -169,6 +208,10 @@ else
             cd "$basepath"
             echo "ERROR: DATA filesystem shrink failed! OTA update aborted." >&2
             exit 1
+        fi
+        if [ -f /dev/shm/local_ota_detached_done ]; then
+            rm -f /dev/shm/local_ota_detached_done
+            exit 0
         fi
     fi
     echo ">>>>>upgrade package starting..."
