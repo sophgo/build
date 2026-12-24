@@ -227,10 +227,12 @@ function pack_cfg
 {(
   print_notice "Run ${FUNCNAME[0]}_${STORAGE_TYPE}() function"
 
-  # Stop packaging if a required input or build step fails.
-  pushd "$ISP_TUNING_PATH" || return
-  ./copyBin.sh "$OUTPUT_DIR"/rootfs/mnt/cfg/param/ "$SENSOR_TUNING_PARAM" || return
-  popd || return
+  mkdir -p "$OUTPUT_DIR"/rootfs/mnt/cfg/param || return
+  if [[ "${CHIP_ARCH}" != "84x6" ]]; then
+    pushd "$ISP_TUNING_PATH" || return
+    ./copyBin.sh "$OUTPUT_DIR"/rootfs/mnt/cfg/param/ "$SENSOR_TUNING_PARAM" || return
+    popd || return
+  fi
 
   cp -rf "$HDCP_KEY_PATH/hdcp_key.bin" "$OUTPUT_DIR"/rootfs/mnt/cfg/ || return
 
@@ -250,6 +252,8 @@ function copy_tools
     command mkdir -p "$OUTPUT_DIR"/tools/
     if [[ "$CHIP_ARCH" == SOPHON || "$CHIP_ARCH" == "88a2" ]]; then
       command cp -rf "$TOOLS_PATH"/sophon/usb_dl/ "$OUTPUT_DIR"/tools/
+    elif [[ "$CHIP_ARCH" == "84x6" ]]; then
+      command cp -rf "$TOOLS_PATH"/cv84x6/usb_dl/ "$OUTPUT_DIR"/tools/
     else
       command cp -rf "$TOOLS_PATH"/"${CHIP_ARCH,,}"/usb_dl/ "$OUTPUT_DIR"/tools/
     fi

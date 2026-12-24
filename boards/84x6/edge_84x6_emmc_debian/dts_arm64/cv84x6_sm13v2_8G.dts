@@ -1,0 +1,308 @@
+/dts-v1/;
+#include "soph_base_arm64.dtsi"
+#include "soph_default_memmap.dtsi"
+
+#ifndef __UBOOT__
+#include "soph_asic_emmc.dtsi"
+#endif
+
+/ {
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen {
+		stdout-path = "serial0"; // "serial0:115200n8", no arguments means no re-initialization
+	};
+	
+	reserved-memory {
+		#address-cells = <0x2>;
+		#size-cells = <0x2>;
+		ranges;
+
+#ifndef __UBOOT__
+		scalar_reserved: scalar_mem {
+			reg = <0x10 0x40000000 0x0 0x10000000>;	//256MB for 4 core of TPU firmware
+			no-map;
+		};
+		scaler_shm_reserved: scaler_shm_mem {
+			reg = <0x10 0x50000000 0x0 0xC00000>;	//12M for 4 core of TPU firmware
+			no-map;
+		};
+
+		cma_reserved: linux,cma {
+			compatible = "shared-dma-pool";
+			reusable;
+			size = <0x0 0x8000000>; // 256MB
+			alignment = <0x0 0x2000>; // 8KB
+			alloc-ranges = <0x10 0x58000000 0x0 0x8000000>;
+			linux,cma-default;
+		};
+		ion_for_npu: ion_npu_mem {
+			compatible = "npu-region";
+			reg = <0x10 0x7A000000 0x0 0x8000000>; // max size 2GB,for TPU,but default is 256MB for fast startup
+		};
+
+		ion_for_vpp: ion_vpp_mem {
+			compatible = "vpp-region";
+			reg = <0x11 0x00000000 0x0 0x8000000>; //max size 3.8GB,but default is 256MB for fast startup
+		};
+
+#endif
+	};
+
+	fan0: pwm-fan {
+		compatible = "pwm-fan";
+		#cooling-cells = <2>;
+		pwm-names = "fan", "tach";
+		pwms = <&pwm0 0 1000000>, /* pwm0 ch0: fan */
+		       <&pwm0 0 1000000>; /* pwm0 ch0 FREQ block: tach (FANTACH0) */
+		/* 20/30/40/50/70/100% -> cooling state 0..5 */
+		cooling-levels = <51 77 102 128 179 255>;
+		pulses-per-revolution = <2>;
+		fan-fault-duty = <153>;		/* 60% on tach/temp fault */
+		tach-fault-count = <3>;
+		fan-monitor-interval-ms = <1000>;
+		thermal-zone-name = "soc_thermal_0";
+	};
+
+	thermal-zones {
+		soc_thermal_0 {
+			trips {
+				soc_thermal_trip_0: soc_thermal_trip_0 {
+					temperature = <41000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
+					type = "passive";
+				};
+
+				soc_thermal_trip_1: soc_thermal_trip_1 {
+					temperature = <52000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
+					type = "passive";
+				};
+
+				soc_thermal_trip_2: soc_thermal_trip_2 {
+					temperature = <63000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
+					type = "passive";
+				};
+
+				soc_thermal_trip_3: soc_thermal_trip_3 {
+					temperature = <73000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
+					type = "passive";
+				};
+
+				soc_thermal_trip_4: soc_thermal_trip_4 {
+					temperature = <85000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
+					type = "passive";
+				};
+
+				soc_thermal_crtical_0: soc_thermal_crtical_0 {
+					temperature = <105000>; /* millicelsius */
+					hysteresis = <0>; /* millicelsius */
+					type = "critical";
+				};
+			};
+			cooling-maps {
+				map0 {
+					trip = <&soc_thermal_trip_0>;
+					cooling-device = <&fan0 1 1>;
+				};
+
+				map1 {
+					trip = <&soc_thermal_trip_1>;
+					cooling-device = <&fan0 2 2>;
+				};
+
+				map2 {
+					trip = <&soc_thermal_trip_2>;
+					cooling-device = <&fan0 3 3>;
+				};
+
+				map3 {
+					trip = <&soc_thermal_trip_3>;
+					cooling-device = <&fan0 4 4>;
+				};
+
+				map4 {
+					trip = <&soc_thermal_trip_4>;
+					cooling-device = <&fan0 5 5>;
+				};
+			};
+		};
+	};
+};
+
+&uart0 {
+	clock-frequency = <200000000>;
+	current-speed = <115200>;
+};
+
+&i2c2 {
+	/* RTC not populated on SE13; pins reused for 4G/5G WWAN */
+	status = "disabled";
+};
+
+&can0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&can0_default>;
+	label = "SE13";
+};
+
+&pwm0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm0_default>;
+};
+
+&pwm1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&fantach0_default>;
+};
+
+&cv84x2_dvfs {
+	pmic {
+		reg = <0x00>;	/* SE13: JWH PMIC @ 0x00 */
+	};
+};
+
+/ {
+	gpio_leds: gpio_leds {
+		compatible = "gpio-leds";
+#ifndef __UBOOT__
+		pinctrl-names = "default";
+		pinctrl-0 = <&led_pins>;
+#endif
+
+		led-status {
+			label = "status";
+			gpios = <&portd 7 GPIO_ACTIVE_HIGH>;
+			default-state = "off";
+		};
+
+		led-error {
+			label = "error";
+			gpios = <&portc 20 GPIO_ACTIVE_HIGH>;
+			default-state = "on";
+			panic-indicator;
+		};
+
+		led-alarm {
+			label = "alarm";
+			gpios = <&portc 24 GPIO_ACTIVE_HIGH>;
+			default-state = "off";
+		};
+
+		led-ssd-status {
+			label = "sata:green:disk";
+			gpios = <&portc 6 GPIO_ACTIVE_HIGH>;
+			default-state = "off";
+			linux,default-trigger = "disk-activity-2hz";
+		};
+
+		led-ssd-alarm {
+			label = "ssd_alarm";
+			gpios = <&portc 5 GPIO_ACTIVE_HIGH>;
+			default-state = "off";
+		};
+	};
+};
+
+/* SE13: GPIO69/70 to SSD LED, not USB3 VBUS */
+&usbdrd3_0 {
+	/delete-property/ vbus-gpio;
+};
+&usbdrd3_1 {
+	/delete-property/ vbus-gpio;
+};
+
+/* Phoenix terminal: RS485 */
+&uart2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart2_default>;
+	status = "okay";
+};
+
+/* Phoenix terminal: RS232 */
+&uart4 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&uart4_default>;
+	status = "okay";
+};
+
+&usbdrd_dwc3_0 {
+	role-switch-default-mode = "host";
+	snps,dis_u2_susphy_quirk;
+	snps,dis_enblslpm_quirk;
+};
+
+/* SD1_PWR_EN -> GPIO98, driven high. SD1_CD stays the card-detect function. */
+&sd1 {
+	pinctrl-0 = <&sd1_cd_default>;
+};
+
+&gpio3 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&sd1_pwr_gpio>;
+};
+
+&portd {
+	sd1_pwr_en_hog {
+		gpio-hog;
+		gpios = <2 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "SD1_PWR_EN";
+	};
+};
+
+/* 4G/5G module*/
+&gpio1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&wwan_pwr_pins>;
+};
+
+&portb {
+	wwan_pwr_en_hog {
+		gpio-hog;
+		gpios = <31 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "WWAN_PWR_EN";
+	};
+};
+
+&portc {
+	wwan_reset_hog {
+		gpio-hog;
+		gpios = <1 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "WWAN_RESET";
+	};
+	wwan_enable_hog {
+		gpio-hog;
+		gpios = <3 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "WWAN_ENABLE";
+	};
+	wwan_pwrkey_hog {
+		gpio-hog;
+		gpios = <4 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "WWAN_PWRKEY";
+	};
+};
+
+/* PWR_ON -> PWR_GPIO8 with pull-up, driven high */
+&rtc_gpio {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwr_on_gpio>;
+};
+
+&portrtc {
+	pwr_on_hog {
+		gpio-hog;
+		gpios = <8 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "PWR_ON";
+	};
+};

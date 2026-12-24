@@ -701,6 +701,11 @@ endif
 	${Q}python3 $(COMMON_TOOLS_PATH)/image_tool/create_automount.py $(FLASH_PARTITION_XML) $(OUTPUT_DIR)/rootfs/etc/init.d/
 	# Generate /etc/fw_env.config
 	${Q}python3 $(COMMON_TOOLS_PATH)/image_tool/mkcvipart.py $(FLASH_PARTITION_XML) $(OUTPUT_DIR)/rootfs/etc/ --fw_env
+ifeq ($(CONFIG_CHIP_cv84x6),y)
+ifeq ($(CONFIG_SIDE_TYPE_device),y)
+	${Q}$(BUILD_PATH)/scripts/install_device_sophon_media.sh $(OUTPUT_DIR)/rootfs
+endif
+endif
 
 $(OUTPUT_DIR)/rawimages:
 	${Q}mkdir -p $@

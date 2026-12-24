@@ -137,4 +137,4 @@ CONFIG_CMD_LED=y
 # Multi-DTB FIT
 #
 CONFIG_MULTI_DTB_FIT=y
-CONFIG_OF_LIST="cv84x6_wevb_emmc cv84x6_se13v1_8G cv84x6_sm13v1_8G"
+CONFIG_OF_LIST="cv84x6_wevb_emmc cv84x6_se13v1_8G cv84x6_sm13v1_8G cv84x6_sm13v2_8G"

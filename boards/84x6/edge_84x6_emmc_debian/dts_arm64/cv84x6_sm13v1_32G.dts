@@ -1,0 +1,208 @@
+/dts-v1/;
+#include "soph_base_arm64.dtsi"
+#include "soph_asic_emmc.dtsi"
+#include "soph_base.dtsi"
+#include "soph_default_memmap_32G.dtsi"
+
+/ {
+	aliases {
+		serial0 = &uart0;
+	};
+
+	chosen {
+		stdout-path = "serial0"; // "serial0:115200n8", no arguments means no re-initialization
+	};
+
+	reserved-memory {
+		#address-cells = <0x2>;
+		#size-cells = <0x2>;
+		ranges;
+
+#ifndef __UBOOT__
+		scalar_reserved: scalar_mem {
+			reg = <0x10 0x40000000 0x0 0x40000000>;	//1GB for 4x256M TPU firmware
+			no-map;
+		};
+		scaler_shm_reserved: scaler_shm_mem {
+			reg = <0x10 0x80000000 0x0 0xC00000>;	//12MB after scalar parks
+			no-map;
+		};
+
+		cma_reserved: linux,cma {
+			compatible = "shared-dma-pool";
+			reusable;
+			size = <0x0 0x8000000>; // 128MB
+			alignment = <0x0 0x2000>; // 8KB
+			alloc-ranges = <0x10 0x81000000 0x0 0x8000000>;
+			linux,cma-default;
+		};
+		ion_for_npu: ion_npu_mem {
+			compatible = "npu-region";
+			reg = <0x10 0x90000000 0x5 0xF0000000>; // 23.75GB for TPU (end kept at 0x1680000000)
+		};
+
+		ion_for_vpp: ion_vpp_mem {
+			compatible = "vpp-region";
+			reg = <0x17 0x00000000 0x0 0xFFE00000>; // 4GB for VPP (full Node7, 2MB reserved for FREERTOS)
+		};
+
+#endif
+	};
+
+	/*
+	 * Fan policy aligned with SE13; adjust per requirement.
+	 * cooling-levels and trips must be changed together.
+	 * 20/30/40/50/70/100% -> cooling state 0..5
+	 */
+	fan0: pwm-fan {
+		compatible = "pwm-fan";
+		#cooling-cells = <2>;
+		pwm-names = "fan", "tach";
+		pwms = <&pwm0 0 40000>, <&pwm1 0 0>; /* pwm0 ch0: fan 25kHz; pwm1 ch0: FANTACH0 capture */
+		cooling-levels = <51 77 102 128 179 255>;
+		pulses-per-revolution = <2>;
+	};
+
+	thermal-zones {
+		soc_thermal_0 {
+			trips {
+				soc_thermal_trip_0: soc_thermal_trip_0 {
+					temperature = <41000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
+					type = "passive";
+				};
+
+				soc_thermal_trip_1: soc_thermal_trip_1 {
+					temperature = <52000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
+					type = "passive";
+				};
+
+				soc_thermal_trip_2: soc_thermal_trip_2 {
+					temperature = <63000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
+					type = "passive";
+				};
+
+				soc_thermal_trip_3: soc_thermal_trip_3 {
+					temperature = <73000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
+					type = "passive";
+				};
+
+				soc_thermal_trip_4: soc_thermal_trip_4 {
+					temperature = <85000>; /* millicelsius */
+					hysteresis = <3000>; /* millicelsius */
+					type = "passive";
+				};
+
+				soc_thermal_crtical_0: soc_thermal_crtical_0 {
+					temperature = <105000>; /* millicelsius */
+					hysteresis = <0>; /* millicelsius */
+					type = "critical";
+				};
+			};
+			cooling-maps {
+				map0 {
+					trip = <&soc_thermal_trip_0>;
+					cooling-device = <&fan0 1 1>;
+				};
+
+				map1 {
+					trip = <&soc_thermal_trip_1>;
+					cooling-device = <&fan0 2 2>;
+				};
+
+				map2 {
+					trip = <&soc_thermal_trip_2>;
+					cooling-device = <&fan0 3 3>;
+				};
+
+				map3 {
+					trip = <&soc_thermal_trip_3>;
+					cooling-device = <&fan0 4 4>;
+				};
+
+				map4 {
+					trip = <&soc_thermal_trip_4>;
+					cooling-device = <&fan0 5 5>;
+				};
+			};
+		};
+	};
+};
+
+&uart0 {
+	clock-frequency = <200000000>;
+	current-speed = <115200>;
+};
+
+/* I2S0 + ADAU1372 codec: IIC2 on BACKUP_GPIO0/1 (IIC2_SDA/SCL, GPIO63/64) */
+&i2c2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&i2c2_default>;
+	status = "okay";
+
+	adau1372_0: adau1372@3c {
+		compatible = "adi,adau1372";
+		reg = <0x3c>;
+		clocks = <&i2s_mclk>;
+		clock-names = "mclk";
+		/* No 12.288MHz crystal on sm13v1, MCLK comes from the SoC */
+		adi,xtal-dis;
+		/* SOUT0/1 from ASRC/ADC (0x54), not X2 serial loopback (0x98) */
+		adi,sout-source-0-1 = <0x54>;
+	};
+};
+
+&can0 {
+	label = "SE13";
+};
+
+&can0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&can0_default>;
+	label = "SE13";
+};
+
+&pwm0 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm0_default>;
+};
+
+&pwm1 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&fantach0_default>;
+};
+
+/*
+ * Fan PWM_MUX = PWM0 AND PWM1 (SN74LVC1G08).  PWM0 is the fan speed,
+ * PWM1 must stay high or it chops the fan PWM and causes audible buzz.
+ * Hold the PWM1 pin (GPIO84, portc line 20) high, like U-Boot does.
+ */
+&gpio2 {
+	pinctrl-names = "default";
+	pinctrl-0 = <&pwm1_gpio>;
+};
+
+&portc {
+	pwm1_fan_en_hog {
+		gpio-hog;
+		gpios = <20 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "PWM1_FAN_EN";
+	};
+};
+
+&sound_ext2 {
+	status = "okay";
+
+	dai@0 {
+		cvi,codec_name = "adau1372.2-003c";
+	};
+};
+
+/* sm13v1 has the ADAU1372 on I2S0, not the ES8390 codec */
+&sound_iis0_es8390 {
+	status = "disabled";
+};

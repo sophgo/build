@@ -452,7 +452,7 @@
 	 * On boards without ES8390 (X2 evb) don't insmod cv186x-es8390.ko /
 	 * snd-soc-es8389.ko -> card never probes, no i2c reprobe storm.
 	 * Shared DTS, no #if 0 needed. */
-	sound_iis0_es8390 {
+	sound_iis0_es8390: sound_iis0_es8390 {
 		compatible = "cvitek,cv186x-es8390";
 		cvi,model = "CV1835";
 		cvi,mode = "I2S";
@@ -472,13 +472,15 @@
 		};
 	};
 
-	sound_ext2 {
+	sound_ext2: sound_ext2 {
 		compatible = "cvitek,cv186x-adau1372";
 		cvi,model = "CV1835";
 		cvi,mode = "I2S";
 		cvi,fmt = "NBNF";
 		cvi,card_name = "cvi_cv186x_dw";
 		cvi,slot_no=<2>;
+		/* Only boards with the external ADAU1372 (sm13v1) enable it. */
+		status = "disabled";
 
 		dai@0 {
 			cvi,stream_name = "adau1372-aif";
@@ -917,8 +919,8 @@
 	tpu: bmtpu {
 		compatible = "cvitek,tpu";
 		reg = <0x0 0x20000000 0x0 0x19fffff>,
-		      <0x0 0x24000000 0x0 0x2d11000>, // tpusys
-		      <0x0 0x28100000 0x0 0x44fff>;
+		      <0x0 0x24000000 0x0 0x2d11000>,
+		      <0x0 0x27000000 0x0 0x1144fff>;
 		/* 0x26F00000~0x26F0BFFF reserved for TPU monitors in cvi-mon */
 		memory-region = <&ion_for_npu &ion_for_vpp &scaler_shm_reserved>;
 		sophgo_c906_fw_mode = <1>;
@@ -1633,7 +1635,9 @@
 		reg = <0x0 0x05036000 0x0 0x1000>;
 		clocks = <&clk CV84X6_CLK_XTAL_MISC>;
 		clock-frequency = <100000>;
-		interrupts = <GIC_SPI 29 IRQ_TYPE_LEVEL_HIGH>;
+		/* interrupts = <GIC_SPI 29 IRQ_TYPE_LEVEL_HIGH>; */
+		/* polled transfer sequence shared with the MCU */
+		dvfs-xfer;
 		#size-cells = <0x0>;
 		#address-cells = <0x1>;
 		pinctrl-names = "default";

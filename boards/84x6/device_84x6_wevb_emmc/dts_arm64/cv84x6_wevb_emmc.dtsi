@@ -106,7 +106,6 @@
 	pinctrl-0 = <&i2c0_default>;
 
 	rtc@68 {
-		compatible = "dallas,ds1307";
-		reg = <0x68>;
+		status = "disabled";
 	};
 };

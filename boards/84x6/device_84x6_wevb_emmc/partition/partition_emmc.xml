@@ -6,7 +6,7 @@
 	<partition label="MISC" size_in_kb="512" file="logo.jpg" />
 	<!-- Beware that in emmc u-boot environment should be 0x40000 alignment -->
 	<partition label="ENV" size_in_kb="128" file="" />
-	<partition label="ROOTFS" size_in_kb="131072" file="rootfs.emmc" />
+	<partition label="ROOTFS" size_in_kb="262144" file="rootfs.emmc" />
 	<partition label="SYSTEM" size_in_kb="40960" file="system.emmc" type="ext4" />
 	<partition label="CFG" size_in_kb="15240" file="cfg.emmc" mountpoint="/mnt/cfg" type="ext4" />
 	<!-- DATA size_in_kb is ignored by mk_gpt: it takes the remaining space -->

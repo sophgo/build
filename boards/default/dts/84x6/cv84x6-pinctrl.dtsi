@@ -819,6 +819,14 @@
 			};
 		};
 
+		/* PWM1 pin -> GPIO84 (mux=3), held high as fan AND-gate enable */
+		pwm1_gpio: pwm1-gpio {
+			mux {
+				groups = "pwm1_gpio_grp";
+				function = "pwm1_gpio";
+			};
+		};
+
 		/* --- FAN tach --- */
 		fantach0_default: fantach0-default {
 			mux {

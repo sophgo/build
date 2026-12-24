@@ -5,7 +5,7 @@
       "chips": ["bm1688", "cv186ah"]
     },
     "84x6": {
-      "apis": ["edge"],
+      "apis": ["edge", "device"],
       "chips": ["cv84x6"]
     }
   }
